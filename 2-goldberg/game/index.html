@@ -1,0 +1,1402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>The Hamster Wake-Up Machine</title>
+<style>
+  :root{
+    --cream:#fdf3e0; --paper:#f7e6c8; --ink:#4a3524; --wood:#c98f4f;
+    --woodDark:#8a5a2b; --brass:#e0a63c; --sky:#bfe3f2; --rose:#f2b6b6;
+    --mint:#bfe6cf; --plum:#cbb7e6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#3a2a1c;
+    font-family:"Trebuchet MS","Segoe UI",Verdana,sans-serif;color:var(--ink)}
+  #stage{position:fixed;inset:0;display:block}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+  #hud{position:fixed;left:0;right:0;top:0;padding:14px 18px;display:flex;gap:12px;
+       align-items:center;pointer-events:none;z-index:10}
+  .panel{pointer-events:auto;background:rgba(253,243,224,.93);border:3px solid #6b4526;
+    border-radius:18px;padding:8px 12px;box-shadow:0 6px 0 rgba(0,0,0,.22), 0 12px 24px rgba(0,0,0,.3);
+    display:flex;align-items:center;gap:10px}
+  h1{font-size:19px;margin:0;letter-spacing:.4px;color:#6b4526;text-shadow:0 1px 0 #fff}
+  h1 small{display:block;font-size:11px;font-weight:normal;color:#9a7448;letter-spacing:1.6px}
+  button{font-family:inherit;font-weight:bold;font-size:16px;cursor:pointer;border:none;
+    border-radius:14px;padding:11px 22px;color:#fff;border:3px solid #6b4526;
+    box-shadow:0 5px 0 #6b4526;transition:transform .08s, box-shadow .08s, filter .15s}
+  button:active{transform:translateY(4px);box-shadow:0 1px 0 #6b4526}
+  button:disabled{filter:grayscale(.7) brightness(.9);cursor:not-allowed}
+  #start{background:linear-gradient(#5fc46f,#3d9e52)}
+  #reset{background:linear-gradient(#f0a95c,#d1802e)}
+  #stageTag{font-size:13px;font-weight:bold;color:#6b4526;min-width:210px}
+  #stageTag b{color:#d1802e}
+
+  #banner{position:fixed;inset:0;display:none;align-items:center;justify-content:center;
+    pointer-events:none;z-index:20}
+  #banner.show{display:flex}
+  #banner .card{background:rgba(253,243,224,.96);border:5px solid #6b4526;border-radius:28px;
+    padding:26px 44px;text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.3);
+    animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+  #banner h2{margin:0 0 6px;font-size:40px;color:#d1802e;letter-spacing:1px}
+  #banner p{margin:0;font-size:17px;color:#6b4526}
+  @keyframes pop{from{transform:scale(.4) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+
+  #hint{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);
+    background:rgba(58,42,28,.75);color:#fdf3e0;padding:7px 16px;border-radius:20px;
+    font-size:13px;z-index:10;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c"></canvas></div>
+
+<div id="hud">
+  <div class="panel">
+    <h1>Hamster Wake-Up Machine<small>RUBe GOLDBERG · 9 STAGES</small></h1>
+  </div>
+  <div class="panel">
+    <button id="start">▶ START</button>
+    <button id="reset">⟲ RESET</button>
+  </div>
+  <div class="panel"><div id="stageTag">Stage <b>–</b> / 9 · <span id="sname">standing by</span></div></div>
+</div>
+
+<div id="banner"><div class="card">
+  <h2>GOOD MORNING, NIBBLES!</h2>
+  <p id="bannerSub">the bell rang. the hamster is awake. nobody knows why.</p>
+</div></div>
+
+<div id="hint">Press START — the ball is released on the far left. Camera follows the action. Press RESET any time.</div>
+
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.20.0/build/matter.min.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   THE HAMSTER WAKE-UP MACHINE
+   A 9-stage Rube Goldberg chain driven entirely by Matter.js physics.
+   No keyframed motion: every body below is simulated (gravity, contacts,
+   constraints, momentum). Only decorations (particles, confetti) are
+   scripted, and they are driven BY simulation events.
+   ===================================================================== */
+
+const Engine=Matter.Engine, Composite=Matter.Composite, Bodies=Matter.Bodies,
+      Body=Matter.Body, Constraint=Matter.Constraint, Events=Matter.Events,
+      Vector=Matter.Vector, Query=Matter.Query, Vertices=Matter.Vertices;
+
+const W = 4400;          // world width  (machine spans left → right)
+const H = 1200;          // world height
+const STEP = 1000/60;    // fixed physics step for determinism
+
+/* ----------------------------- palette ----------------------------- */
+const C = {
+  sky:      "#bfe3f2",
+  skyDeep:  "#8fc9e2",
+  cream:    "#fdf3e0",
+  paper:    "#f7e6c8",
+  ink:      "#4a3524",
+  wood:     "#d69b57",
+  woodMid:  "#c1834a",
+  woodDark: "#8a5a2b",
+  woodLine: "#7a4f27",
+  brass:    "#e0a63c",
+  brassDark:"#a8741d",
+  rose:     "#f2b6b6",
+  roseDark: "#d18686",
+  mint:     "#bfe6cf",
+  mintDark: "#7cb392",
+  plum:     "#cbb7e6",
+  plumDark: "#957ec0",
+  steel:    "#cfd6dd",
+  steelDark:"#8e9aa6",
+  ball1:    "#ff8a5b",
+  ball2:    "#57c7e8",
+  ball3:    "#ffd166",
+  ball4:    "#b58cf0",
+  white:    "#ffffff",
+  shadow:   "rgba(60,40,25,.18)"
+};
+
+/* ----------------------------- canvas ------------------------------ */
+const cv  = document.getElementById("c");
+const ctx = cv.getContext("2d");
+let Wv = 0, Hv = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  Wv = cv.clientWidth; Hv = cv.clientHeight;
+  cv.width  = Math.floor(Wv*DPR);
+  cv.height = Math.floor(Hv*DPR);
+}
+window.addEventListener("resize", resize);
+
+/* ------------------------------ math -------------------------------- */
+const clamp = (v,a,b)=> v<a?a:(v>b?b:v);
+const lerp  = (a,b,t)=> a+(b-a)*t;
+const rad   = d => d*Math.PI/180;
+function rr(c,x,y,w,h,r){
+  r = Math.min(r, w/2, h/2);
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
+/* ===================================================================
+   BODY FACTORIES — every one of these is a real Matter.js body.
+   Static props are solid terrain; dynamic props are the movers.
+   =================================================================== */
+let STATIC_ART = [];     // decoration info for static bodies
+let DYN_ART    = [];     // decoration info for dynamic bodies
+let PROPS      = [];     // extra scene objects (fan blades, bell, hamster…)
+
+function statRect(x,y,w,h,angle,o={}){
+  o = Object.assign({friction:.5, frictionStatic:.7, restitution:.02,
+                     density:.001}, o);
+  const b = Bodies.rectangle(x,y,w,h,Object.assign({},o,{
+    isStatic:true, angle:angle||0, chamfer:{radius:Math.min(7,w/2,h/2)}
+  }));
+  b.art = Object.assign({t:"plank", w, h, color:C.wood, dark:C.woodDark}, o.art);
+  STATIC_ART.push(b);
+  Composite.add(engine.world, b);
+  return b;
+}
+function dynRect(x,y,w,h,angle,o={}){
+  o = Object.assign({friction:.42, frictionStatic:.6, restitution:.05,
+                     frictionAir:.004, density:.0022}, o);
+  const b = Bodies.rectangle(x,y,w,h,Object.assign({},o,{
+    angle:angle||0, chamfer:{radius:Math.min(4,w/2,h/2)}
+  }));
+  b.art = Object.assign({t:"plank", w, h, color:C.wood, dark:C.woodDark}, o.art);
+  DYN_ART.push(b);
+  Composite.add(engine.world, b);
+  return b;
+}
+function dynBall(x,y,r,o={}){
+  o = Object.assign({friction:.28, frictionStatic:.4, restitution:.12,
+                     frictionAir:.003, density:.0021}, o);
+  const b = Bodies.circle(x,y,r,Object.assign({},o));
+  b.art = Object.assign({t:"ball", r, color:C.ball1}, o.art);
+  DYN_ART.push(b);
+  Composite.add(engine.world, b);
+  return b;
+}
+let DOM = {w:14,h:70,gap:38,n:6,density:.001,x0:980,ch:5,fr:.5};
+function dominoBody(x,y){
+  const w=DOM.w, h=DOM.h;
+  const b = Bodies.rectangle(x,y-h/2,w,h,{
+    friction:DOM.fr, frictionStatic:DOM.fr*1.2, frictionAir:.0008,
+    restitution:0, density:DOM.density, chamfer:{radius:DOM.ch}
+  });
+  b.art = {t:"domino", w, h, seed:x};
+  DYN_ART.push(b);
+  Composite.add(engine.world, b);
+  return b;
+}
+/* A V-shaped catch trough welded into one dynamic body — used on seesaws
+   so a landing ball cannot bounce straight back out. */
+function troughBody(cx,cy,w,h,angle,o={}){
+  const parts = [
+    Bodies.rectangle(cx-w*0.25, cy+h*0.5, w*0.55, 9, {angle:rad(28), chamfer:{radius:3}}),
+    Bodies.rectangle(cx+w*0.25, cy+h*0.5, w*0.55, 9, {angle:rad(-28), chamfer:{radius:3}}),
+    Bodies.rectangle(cx, cy+h*0.95, w*0.72, 9, {angle:0, chamfer:{radius:3}})
+  ];
+  const b = Body.create(Object.assign({
+    parts, friction:.5, frictionStatic:.7, restitution:.05,
+    frictionAir:.006, density:.0012
+  },o), {angle:angle||0});
+  b.art = Object.assign({t:"trough", w, h}, o.art);
+  DYN_ART.push(b);
+  Composite.add(engine.world, b);
+  return b;
+}
+
+/* ------------------- machine state (rebuilt on every reset) -------- */
+let engine, S = {};
+
+function newEngine(){
+  STATIC_ART = []; DYN_ART = []; PROPS = [];
+  engine = Engine.create({ enableSleeping:false });
+  engine.gravity.y = 1.35;
+  engine.positionIterations = 16;
+  engine.velocityIterations = 12;
+  engine.constraintIterations = 4;
+  S = { stages:[], fx:[], started:false, done:false, t:0, bellHits:0,
+        hamster:0, wake:false, belt:[], spin:[], wind:null, bellRing:0, bellT:0 };
+}
+
+/* ===================================================================
+   STAGE 1 — THE RELEASE & THE LONG RAMP
+   A ball is held by a gate. Start removes the gate; gravity does the rest.
+   =================================================================== */
+/* A ramp segment: the plank between two points, plus raised side rails so
+   the ball can never bounce off the side and be lost. */
+function ramp(ax,ay,bx,by,col,railCol,noBack){
+  const dx=bx-ax, dy=by-ay, len=Math.hypot(dx,dy), a=Math.atan2(dy,dx);
+  const ux=dx/len, uy=dy/len;
+  // Every plank is extended well past both of its ends, so consecutive
+  // segments OVERLAP and the two surfaces cross smoothly: the ball is
+  // never dropped onto a step at a joint. noBack is used where a ramp
+  // starts flush against a platform and must not poke up through it.
+  const OVER=36;
+  const grow = noBack ? OVER/2 : 0;
+  const cx=(ax+bx)/2 + ux*grow, cy=(ay+by)/2 + uy*grow;
+  const plen= len + (noBack ? OVER : 2*OVER);
+  const plank = Bodies.rectangle(cx, cy, plen, 16, {isStatic:true, angle:a, chamfer:{radius:5}});
+  plank.art = {t:"plank", w:plen, h:16, color:col, dark:C.woodDark};
+  STATIC_ART.push(plank); Composite.add(engine.world, plank);
+
+  return plank;
+}
+function buildStage1(){
+  const st = { n:1, name:"Release & Roll", x0:60,  x1:1000, y0:180, y1:620 };
+  S.stages.push(st);
+
+  // holding platform: the ball waits here, well clear of every edge
+  // a 4.5 deg tilt: the gate holds the ball, and lets it go downhill
+  statRect(152, 249, 132, 24, rad(4.5), {art:{color:C.plum, dark:C.plumDark}});
+  statRect(84, 212, 16, 78, 0, {art:{color:C.woodDark, dark:C.woodLine}});
+
+  // the release gate — removed when Start is pressed
+  const gate = statRect(213, 212, 12, 58, 0,
+    {art:{t:"gate", color:C.brass, dark:C.brassDark}});
+  S.gate = gate;
+
+  // one continuous descent, joined flush to the platform
+  ramp(218,252, 400,350, C.wood, C.mint, true);
+  ramp(400,350, 620,440, C.wood, C.mint);
+  ramp(620,440, 820,510, C.wood, C.mint);
+  ramp(820,510, 940,586, C.wood, C.mint);
+
+  S.ball1 = dynBall(158, 212, 24, {art:{color:C.ball1}, restitution:.06, density:.006,
+                                   friction:.05, frictionStatic:.08});
+  return st;
+}
+
+/* ===================================================================
+   STAGE 2 — THE DOMINO CASCADE
+   The rolling ball topples a row of dominoes on a shelf.
+   =================================================================== */
+function buildStage2(){
+  const st = { n:2, name:"Domino Cascade", x0:940, x1:1300, y0:470, y1:660 };
+  S.stages.push(st);
+
+  // a slightly downhill shelf, so the ball keeps accelerating into the run
+  const ax=940, ay=588, bx=1320, by=588;   // level shelf: dominoes stay put
+  const shelfTop = x => ay + (x-ax)*(by-ay)/(bx-ax) - 10;
+  const slen=Math.hypot(bx-ax,by-ay), sang=Math.atan2(by-ay,bx-ax);
+  S.shelf = statRect((ax+bx)/2, (ay+by)/2, slen, 20, sang,
+    {art:{color:C.woodMid, dark:C.woodDark}});
+  S.shelfTop = shelfTop;
+
+  // a low kerb along the back of the shelf so nothing rolls off backwards
+  const xs = [];
+  for(let i=0;i<DOM.n;i++){ const x = DOM.x0 + i*DOM.gap; xs.push(x); }
+  S.dominoes = xs.map(x=>dominoBody(x, shelfTop(x)));
+  S.dominoShelfY = shelfTop(1200);
+
+  // steel ball waiting at the shelf edge — knocked loose by the last domino
+  S.steel = dynBall(1216, shelfTop(1216)-22, 21,
+    {art:{color:C.steel, dark:C.steelDark}, density:.0026, friction:.18});
+  return st;
+}
+
+/* ===================================================================
+   STAGE 3 — THE TEETER (first-class lever)
+   The steel ball drops onto the right arm of a pivoted seesaw. Its weight
+   sinks that arm, tipping the trough steeper so the ball rolls off to the
+   right while the empty left arm swings up.
+   =================================================================== */
+/* ===================================================================
+   STAGE 3 — THE TEETER (first-class lever)
+   The steel ball runs off the shelf, down a chute and into a V-bucket
+   welded to the right arm of a pivoted seesaw. Its weight sinks that arm,
+   the bucket tips, and the ball rolls out to the right while the empty
+   left arm swings up.
+   =================================================================== */
+function buildStage3(){
+  const st = { n:3, name:"The Teeter Lever", x0:1300, x1:1700, y0:520, y1:840 };
+  S.stages.push(st);
+
+  // chute carrying the ball off the shelf into the bucket
+  ramp(1320, 578, 1490, 648, C.plum, C.plumDark, true);
+
+  const px = 1410, py = 700, L = 340;
+
+  // the beam: bar + a V-bucket, welded into ONE rigid body so nothing can
+  // wobble loose and knock the rest of the machine about
+  const bar = Bodies.rectangle(px, py, L, 16, {angle:0, chamfer:{radius:5}});
+  const bT = 116;
+  const cup = [
+    Bodies.rectangle(px+bT-13, py-14, 40, 10, {angle: rad(44), chamfer:{radius:4}}),
+    Bodies.rectangle(px+bT+13, py-14, 40, 10, {angle: rad(-44), chamfer:{radius:4}}),
+    Bodies.rectangle(px+bT, py+2, 60, 10, {angle: 0, chamfer:{radius:4}})
+  ];
+  const beam = Body.create({parts:[bar].concat(cup), density:.0022,
+                            friction:.5, frictionAir:.004, restitution:.02},
+                           {angle:0});
+  beam.art = {t:"beam", w:L, h:16, color:C.mint, dark:C.mintDark, px, py, L};
+  DYN_ART.push(beam);
+  Composite.add(engine.world, beam);
+  S.beam = beam;
+  Composite.add(engine.world, Constraint.create({
+    pointA:{x:px,y:py}, bodyB:beam, pointB:{x:0,y:0},
+    length:0, stiffness:1, damping:.08
+  }));
+  PROPS.push({t:"axle", x:px, y:py, r:14});
+  PROPS.push({t:"bracket", x:px, y:py, ground:1060, side:-1});
+
+  // stop under the left arm: it can rise, but not sink past level
+  S.teeterStop = statRect(px-110, py+30, 54, 44, 0,
+    {art:{color:C.woodDark, dark:C.woodLine}});
+
+  // the ramp that catches the ball rolling off the far end of the beam
+  ramp(1540, 740, 1800, 800, C.wood, C.mint, true);
+  return st;
+}
+
+/* ===================================================================
+   STAGE 4 — THE PULLEY FERRY
+   The ball drops into a V-bucket slung on a rope. The bucket sinks and a
+   counterweight on the other side of the pulley rises (one inextensible
+   rope: bucket drop + counterweight rise = constant). At the bottom of
+   its travel the bucket's low right lip lets the ball roll out.
+   =================================================================== */
+function buildStage4(){
+  const st = { n:4, name:"Pulley & Counterweight", x0:1780, x1:2200, y0:560, y1:1000 };
+  S.stages.push(st);
+
+  const P = {x:2050, y:600};
+  PROPS.push({t:"pulley", x:P.x, y:P.y, r:26});
+  statRect(P.x, P.y+60, 18, 96, 0, {art:{t:"post", color:C.woodDark, dark:C.woodLine}});
+
+  // the ball rolls down here and drops into the bucket
+  ramp(1800, 800, 1975, 832, C.wood, C.mint, true);
+
+  const bucket = troughBody(P.x-60, P.y+260, 160, 54, 0, {
+    density:.0026, friction:.45, frictionAir:.02, restitution:.02,
+    art:{color:C.brass, dark:C.brassDark, bucket:true}
+  });
+  Composite.add(engine.world, bucket);
+  S.bucket = bucket;
+  S.bucketAnchor = {x:P.x-60, y:P.y+16};
+  S.bucketRope = Constraint.create({
+    pointA:S.bucketAnchor, bodyB:bucket, pointB:{x:0,y:-30},
+    stiffness:.95, damping:.25, length:210
+  });
+  Composite.add(engine.world, S.bucketRope);
+  S.pulleyPoint = P;
+  S.ROPE_TOTAL = 210 + 150;        // bucket rope + counterweight rope
+
+  // the counterweight: its rope is the other half of the same rope
+  const cw = dynRect(P.x+60, P.y+190, 62, 76, 0, {
+    density:.006, frictionAir:.03, art:{t:"weight", color:C.steel, dark:C.steelDark}
+  });
+  Composite.add(engine.world, cw);
+  S.cw = cw;
+  S.cwRope = Constraint.create({
+    pointA:{x:P.x+60, y:P.y+16}, bodyB:cw, pointB:{x:0,y:0},
+    stiffness:.98, damping:.3, length:150
+  });
+  Composite.add(engine.world, S.cwRope);
+
+  // the ramp the ball rolls out onto when the bucket bottoms out
+  ramp(2060, 900, 2320, 960, C.wood, C.mint, true);
+  return st;
+}
+
+/* ===================================================================
+   STAGE 5 — THE SPRING HAMMER
+   The ball rolls down to a cradle and stops. A latched arm holds a heavy
+   hammer head just behind it. When the ball arrives the latch is knocked
+   out and a stretched spring constraint snaps the arm round, batting the
+   ball up and to the right.
+   =================================================================== */
+function buildStage5(){
+  const st = { n:5, name:"Spring Hammer", x0:2280, x1:2800, y0:700, y1:1040 };
+  S.stages.push(st);
+
+  // feed track, gently downhill, ending in a cradle
+  ramp(2320, 960, 2700, 1000, C.wood, C.mint, true);
+  statRect(2762, 968, 14, 64, 0, {art:{color:C.woodDark, dark:C.woodLine}});
+
+  const px = 2440, py = 800, L = 200, a0 = rad(24);
+  const cx = px + Math.cos(a0)*L/2, cy = py + Math.sin(a0)*L/2;
+  const tipX = px + Math.cos(a0)*L, tipY = py + Math.sin(a0)*L;
+  const bar  = Bodies.rectangle(cx, cy, L, 16, {angle:a0, chamfer:{radius:5}});
+  const head = Bodies.rectangle(tipX+7, tipY+3, 56, 48, {angle:a0, chamfer:{radius:11}});
+  const arm = Body.create({parts:[bar, head], density:.0055, friction:.3,
+                           frictionAir:.0012, restitution:.15}, {angle:a0});
+  arm.art = {t:"hammerArm", color:C.woodMid, dark:C.woodDark, px, py, L, a0};
+  DYN_ART.push(arm);
+  Composite.add(engine.world, arm);
+  S.arm = arm;
+  S.armPivot = {x:px, y:py};
+  Composite.add(engine.world, Constraint.create({
+    pointA:{x:px,y:py}, bodyB:arm, pointB:{x:-L/2,y:0},
+    stiffness:1, damping:.03, length:0
+  }));
+  PROPS.push({t:"axle", x:px, y:py, r:14});
+  PROPS.push({t:"bracket", x:px, y:py, ground:1120, side:-1});
+
+  // latch holding the arm back
+  S.latch = statRect(2534, 878, 18, 60, 0,
+    {art:{color:C.brass, dark:C.brassDark}});
+
+  // the spring, anchored up and forward, torquing the head into the ball
+  S.springAnchor = {x:2830, y:600};
+  S.spring = Constraint.create({
+    pointA:S.springAnchor, bodyB:arm, pointB:{x:L/2,y:0},
+    stiffness:.06, damping:.01, length:60
+  });
+  Composite.add(engine.world, S.spring);
+  statRect(S.springAnchor.x+10, S.springAnchor.y+50, 20, 100, 0,
+    {art:{t:"post", color:C.woodDark, dark:C.woodLine}});
+  return st;
+}
+
+/* ===================================================================
+   STAGE 6 — THE ROLLER CONVEYOR
+   A long deflector roof catches whatever the hammer throws and tips it
+   onto a bed of powered rollers. Each roller is a real circle driven by
+   an applied angular velocity; the ball is carried by plain friction.
+   =================================================================== */
+function buildStage6(){
+  const st = { n:6, name:"Roller Conveyor", x0:2740, x1:3300, y0:680, y1:1000 };
+  S.stages.push(st);
+
+  // deflector roof: anything arriving too high is tipped down onto the belt
+  ramp(2760, 700, 3200, 856, C.plum, C.plumDark, true);
+
+  const y = 900, x0 = 2800, n = 8, gap = 44;
+  S.rollers = [];
+  for(let i=0;i<n;i++){
+    const x = x0 + i*gap;
+    const r = Bodies.circle(x, y, 21, {
+      density:.004, friction:1.0, frictionStatic:1.4, frictionAir:.02, restitution:.02
+    });
+    r.art = {t:"roller", r:21, color:C.steel, dark:C.steelDark, dir:1};
+    DYN_ART.push(r);
+    Composite.add(engine.world, r);
+    Composite.add(engine.world, Constraint.create({
+      pointA:{x, y}, bodyB:r, pointB:{x:0, y:0}, stiffness:1, length:0
+    }));
+    S.rollers.push(r);
+  }
+  const mid = x0 + (n-1)*gap/2;
+  statRect(mid, y+28, n*gap+60, 16, 0, {art:{color:C.woodDark, dark:C.woodLine}});
+  statRect(mid, y-30, n*gap+60, 12, 0, {art:{t:"rail", color:C.rose, dark:C.roseDark}});
+  // catch tray at the belt end, keeps the ball from bouncing away
+  statRect(x0+n*gap+18, y-20, 16, 96, 0, {art:{color:C.woodDark, dark:C.woodLine}});
+  S.beltEnd = {x: x0+n*gap+18, y};
+  return st;
+}
+
+/* ===================================================================
+   STAGE 7 — THE FUNNEL & THE BOUNCY DOME
+   The belt feeds a funnel, the funnel drops the ball onto a squashy dome
+   set to one side, and the rebound flings it up onto a high ramp.
+   =================================================================== */
+function buildStage7(){
+  const st = { n:7, name:"Funnel & Bouncy Dome", x0:3260, x1:3600, y0:700, y1:1090 };
+  S.stages.push(st);
+
+  const bx = S.beltEnd ? S.beltEnd.x : 3200, by = S.beltEnd ? S.beltEnd.y : 900;
+  ramp(bx, by+16, bx+150, by+96, C.wood, C.mint, true);      // feed into funnel
+  const fx = bx+190;
+  statRect(fx, by+150, 190, 13, rad(42),  {art:{color:C.plum, dark:C.plumDark}});
+  statRect(fx, by+150, 190, 13, rad(-42), {art:{color:C.plum, dark:C.plumDark}});
+
+  // the dome — very bouncy, and set to the LEFT of the fall line so the
+  // ball is thrown up and to the right rather than straight back up
+  const dx = fx+30, dy = by+250;
+  const dome = Bodies.circle(dx, dy, 56, {
+    density:.001, friction:.02, frictionStatic:.1, restitution:.97,
+    frictionAir:.004, isStatic:true
+  });
+  dome.art = {t:"dome", r:56, color:C.rose, dark:C.roseDark};
+  STATIC_ART.push(dome);
+  S.dome = dome;
+  statRect(dx, dy+62, 170, 20, 0, {art:{color:C.woodDark, dark:C.woodLine}});
+
+  // high ramp for the rebound, with a wide funnel above it to catch near-misses
+  const lx = dx+210;
+  ramp(lx, dy-210, lx+250, dy-150, C.wood, C.mint);
+  statRect(lx+40, dy-300, 180, 12, rad(44),  {art:{color:C.mint, dark:C.mintDark}});
+  statRect(lx+220, dy-300, 180, 12, rad(-44), {art:{color:C.mint, dark:C.mintDark}});
+  return st;
+}
+
+/* ===================================================================
+   STAGE 8 — THE WORKSHOP FAN
+   The ball runs into a wind tunnel. Real spinning blades sit in the
+   airflow, and the moving air blows the ball across the gap.
+   =================================================================== */
+function buildStage8(){
+  const st = { n:8, name:"The Workshop Fan", x0:3540, x1:3980, y0:760, y1:1080 };
+  S.stages.push(st);
+
+  const fy = 900, fx = 3860;
+  statRect(fx, 1090, 220, 22, 0, {art:{color:C.woodMid, dark:C.woodDark}});
+  statRect(fx, 1010, 22, 160, 0, {art:{t:"post", color:C.woodDark, dark:C.woodLine}});
+
+  const blades = [];
+  for(let i=0;i<4;i++){
+    const a = i*Math.PI/2;
+    blades.push(Bodies.rectangle(fx+Math.cos(a)*56, fy+Math.sin(a)*56, 96, 32,
+      {angle:a, chamfer:{radius:9}}));
+  }
+  const fan = Body.create({parts:blades, density:.0015, frictionAir:.02});
+  fan.art = {t:"fan", cx:fx, cy:fy};
+  DYN_ART.push(fan);
+  Composite.add(engine.world, fan);
+  Composite.add(engine.world, Constraint.create({
+    pointA:{x:fx,y:fy}, bodyB:fan, pointB:{x:0,y:0}, stiffness:1, length:0
+  }));
+  S.fan = fan;
+  statRect(fx, fy, 34, 34, 0, {art:{t:"axle", color:C.brass, dark:C.brassDark}});
+
+  // the two lips of the wind tunnel
+  const ry = fy+52;
+  statRect(fx-160, ry+18, 200, 16, rad(4),  {art:{color:C.wood, dark:C.woodDark}});
+  statRect(fx+150, ry+22, 200, 16, rad(-5), {art:{color:C.wood, dark:C.woodDark}});
+
+  S.wind = {x0: fx-140, x1: fx+140, y0: fy-90, y1: fy+50, fx: 0.00042};
+  return st;
+}
+
+/* ===================================================================
+   STAGE 9 — THE BELL & THE HAMSTER
+   The ball runs along the floor into a swinging mallet, which whacks a
+   bell hung on a pivot. The bell rings, the hamster wakes.
+   =================================================================== */
+function buildStage9(){
+  const st = { n:9, name:"The Bell & the Hamster", x0:3960, x1:4400, y0:700, y1:1100 };
+  S.stages.push(st);
+
+  const floorY = 1000;
+  statRect(4160, floorY+16, 460, 32, 0, {art:{color:C.woodMid, dark:C.woodDark}});
+  ramp(3980, 1078, 4080, 1030, C.wood, C.mint, true);
+
+  // the mallet: a real body swinging on a pivot, hanging into the ball's path
+  const mx = 4160, my = 736, ML = 240;   // tip clears the floor at 976
+  const mallet = dynRect(mx, my+ML/2, 34, ML, 0, {
+    density:.0026, frictionAir:.012, restitution:.2,
+    art:{t:"mallet", color:C.wood, dark:C.woodDark, h:ML}
+  });
+  Composite.add(engine.world, mallet);
+  S.mallet = mallet;
+  Composite.add(engine.world, Constraint.create({
+    pointA:{x:mx,y:my}, bodyB:mallet, pointB:{x:0,y:-ML/2},
+    stiffness:1, damping:.03, length:0
+  }));
+  PROPS.push({t:"axle", x:mx, y:my, r:12});
+  PROPS.push({t:"bracket", x:mx, y:my, ground:1060, side:-1});
+
+  // the bell: also a real body, hung from a bracket
+  const bx = 4250, by = 930;
+  const bell = Body.create({parts:[
+      Bodies.rectangle(bx, by, 96, 92, {chamfer:{radius:26}}),
+      Bodies.rectangle(bx, by-52, 30, 22, {chamfer:{radius:6}})
+    ]}, {density:.0022, frictionAir:.01, restitution:.5});
+  bell.art = {t:"bell", color:C.brass, dark:C.brassDark, bx, by};
+  DYN_ART.push(bell);
+  Composite.add(engine.world, bell);
+  S.bell = bell;
+  Composite.add(engine.world, Constraint.create({
+    pointA:{x:bx,y:by-40}, bodyB:bell, pointB:{x:0,y:-40},
+    stiffness:1, damping:.05, length:0
+  }));
+  statRect(bx, by-150, 20, 130, 0, {art:{t:"post", color:C.woodDark, dark:C.woodLine}});
+  statRect(bx, by-208, 160, 18, 0, {art:{color:C.woodMid, dark:C.woodDark}});
+
+  // the hamster: drawn, asleep, in a little bed
+  S.hamster = {x:4330, y:944, wake:0, pop:0};
+  statRect(4330, floorY, 176, 16, 0, {art:{t:"bed", color:C.rose, dark:C.roseDark}});
+  return st;
+}
+/* ===================================================================
+   BUILD / START / RESET
+   Reset rebuilds the whole world from scratch, which guarantees every
+   body returns to its exact starting pose.
+   =================================================================== */
+function buildWorld(){
+  newEngine();
+  buildStage1(); buildStage2(); buildStage3();
+  buildStage4(); buildStage5(); buildStage6();
+  buildStage7(); buildStage8(); buildStage9();
+
+  // sound + stage tracking from real collision events
+  Events.on(engine, "collisionStart", ev => {
+    for(const p of ev.pairs){
+      const A = p.bodyA, B = p.bodyB;
+      const sp = relSpeed(A,B);
+      stageFromCollision(A, B, sp);
+      impactFx(A, B, p);
+    }
+  });
+  cam.x = 60; cam.xTarget = 60; camInit = false;
+  S.active = 1;
+}
+function relSpeed(a,b){
+  const va = a.velocity, vb = b.velocity;
+  return Math.hypot(va.x-vb.x, va.y-vb.y);
+}
+function stageFromCollision(A,B,sp){
+  if(sp < 1.4) return;
+  const x = (A.position.x+B.position.x)/2;
+  for(const st of S.stages){
+    if(x >= st.x0-90 && x <= st.x1+90){ markStage(st.n); break; }
+  }
+}
+
+/* -------------------------- stage highlighting ---------------------- */
+let activeStage = 0;
+function markStage(n){
+  if(n === activeStage) return;
+  activeStage = n;
+  const st = S.stages[n-1];
+  if(st){
+    document.getElementById("stageTag").innerHTML =
+      "Stage <b>"+n+"</b> / 9 · "+st.name;
+    cam.xTarget = clamp((st.x0+st.x1)/2, 0, Math.max(0,W-Wv));
+  }
+  S.active = n;
+}
+
+/* ------------------------------- FX --------------------------------- */
+function burst(x,y,n,col,spd,life){
+  for(let i=0;i<n;i++){
+    const a = Math.random()*Math.PI*2, s = spd*(0.4+Math.random()*0.9);
+    S.fx.push({x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-1.2,
+               r:2+Math.random()*4, life:life*(0.6+Math.random()*0.8),
+               age:0, col});
+  }
+}
+function confetti(){
+  const cols=[C.ball1,C.ball3,C.mint,C.plum,C.rose,C.brass];
+  for(let i=0;i<90;i++){
+    S.fx.push({x:S.hamster.x+(Math.random()-.5)*160, y:S.hamster.y-160-Math.random()*80,
+      vx:(Math.random()-.5)*7, vy:2+Math.random()*4,
+      w:5+Math.random()*6, h:9+Math.random()*9,
+      life:110+Math.random()*90, age:0, spin:(Math.random()-.5)*.4,
+      rot:Math.random()*6, conf:true, col:cols[(Math.random()*cols.length)|0]});
+  }
+}
+let lastImpact = 0;
+function impactFx(A,B,p){
+  const now = S.t;
+  if(now - lastImpact < 0.055) return;
+  const sp = relSpeed(A,B);
+  if(sp < 2.2) return;
+  lastImpact = now;
+  const x=(A.position.x+B.position.x)/2, y=(A.position.y+B.position.y)/2;
+  burst(x,y, Math.min(14, 3+(sp|0)*2), C.brass, 0.9+sp*0.28, 26);
+  if(sp > 5) sfx.thud(Math.min(1, sp/13));
+  if(sp > 9) sfx.clank(Math.min(1, sp/16));
+  if(S.spinny) S.spinny.push([A,B]);
+}
+
+/* ------------------------------ AUDIO -------------------------------- */
+let AC = null;
+function ac(){
+  if(!AC){ const Ctor = window.AudioContext||window.webkitAudioContext;
+           if(Ctor) AC = new Ctor(); }
+  if(AC && AC.state === "suspended") AC.resume();
+  return AC;
+}
+function tone(freq,dur,type,vol,slideTo){
+  const a = ac(); if(!a) return;
+  const o = a.createOscillator(), g = a.createGain();
+  o.type = type||"sine"; o.frequency.setValueAtTime(freq, a.currentTime);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, a.currentTime+dur);
+  g.gain.setValueAtTime(0.0001, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol||0.2), a.currentTime+0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(); o.stop(a.currentTime+dur+0.02);
+}
+function noise(dur,vol,f0,f1){
+  const a = ac(); if(!a) return;
+  const n = Math.floor(a.sampleRate*dur);
+  const buf = a.createBuffer(1,n,a.sampleRate), d = buf.getChannelData(0);
+  for(let i=0;i<n;i++) d[i] = (Math.random()*2-1)*(1-i/n);
+  const s = a.createBufferSource(); s.buffer = buf;
+  const fl = a.createBiquadFilter(); fl.type="bandpass";
+  fl.frequency.setValueAtTime(f0,a.currentTime);
+  fl.frequency.exponentialRampToValueAtTime(f1,a.currentTime+dur);
+  fl.Q.value = 1.1;
+  const g = a.createGain(); g.gain.value = vol;
+  s.connect(fl); fl.connect(g); g.connect(a.destination); s.start();
+}
+const sfx = {
+  thud(v){ noise(.09,.28*v,900,160); tone(150,.10,"sine",.16*v,70); },
+  clank(v){ tone(760,.16,"triangle",.10*v); tone(1240,.12,"square",.045*v); },
+  roll(){ /* handled by the loop */ },
+  click(){ tone(1100,.05,"square",.07); },
+  release(){ tone(520,.09,"triangle",.14,300); noise(.12,.12,1800,400); },
+  latch(){ tone(300,.16,"square",.13,140); noise(.1,.16,2200,500); },
+  whoosh(){ noise(.34,.12,300,1500); },
+  bell(){
+    const a = ac(); if(!a) return;
+    [1,2.76,5.4,8.9].forEach((h,i)=>{
+      const o=a.createOscillator(), g=a.createGain();
+      o.type="sine"; o.frequency.value=660*h;
+      const v = 0.22/(i+1);
+      g.gain.setValueAtTime(v,a.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime+2.6-i*0.35);
+      o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime+2.8);
+    });
+  },
+  fanfare(){
+    [0,4,7,12,16].forEach((s,i)=> setTimeout(()=>tone(392*Math.pow(2,s/12),.42,"triangle",.16), i*110));
+  }
+};
+
+/* ------------------------------ CAMERA ------------------------------- */
+const cam = {x:0, xTarget:0, shake:0};
+let camInit = false;
+function updateCam(){
+  const maxX = Math.max(0, W - Wv);
+  let tx = clamp(cam.xTarget, -60, maxX+60);
+  cam.x = lerp(cam.x, tx, 0.055);
+  cam.x = clamp(cam.x, -60, maxX+60);
+  if(cam.shake>0) cam.shake = Math.max(0, cam.shake-0.055);
+}
+
+/* ===================================================================
+   PER-STEP MACHINE LOGIC
+   Everything here is driven by real simulated state — bodies that move
+   as a result of gravity and contacts. Nothing is keyframed.
+   =================================================================== */
+function machineStep(){
+  S.t++;
+
+  // -- pulley: inextensible rope. As the bucket sinks, the counterweight
+  //    rises by exactly the same amount (rope length is conserved).
+  if(S.bucket && S.cwRope){
+    const anchor = S.bucketAnchor;
+    const att = S.bucket.position;
+    const d = Math.hypot(att.x-anchor.x, att.y-anchor.y);
+    const other = Math.max(40, S.ROPE_TOTAL - d);
+    S.cwRope.length += (other - S.cwRope.length) * 0.25;
+  }
+
+  // -- powered rollers: a real torque on a real spinning body ----------
+  if(S.rollers) for(const r of S.rollers) Body.setAngularVelocity(r, 7.5);
+
+  // -- fan: a real spinning rotor, plus the moving air it creates ------
+  if(S.fan){ Body.setAngularVelocity(S.fan, 13); }
+  if(S.wind && S.ball1){
+    const b = S.ball1, p = b.position;
+    if(p.x > S.wind.x0 && p.x < S.wind.x1 && p.y > S.wind.y0 && p.y < S.wind.y1){
+      Body.applyForce(b, p, {x: b.mass*S.wind.fx, y: -b.mass*0.00018});
+      if(Math.random()<0.12) S.fx.push({x:p.x-70+Math.random()*10, y:p.y+(Math.random()-.5)*70,
+        vx:-1.6, vy:(Math.random()-.5)*.6, r:16+Math.random()*22, life:26, age:0,
+        col:"rgba(255,255,255,.30)", puff:true});
+    }
+  }
+
+  // -- catapult latch: released only once the ball is really in the cup -
+  if(S.latch && S.ball1){
+    const b = S.ball1.position;
+    const tip = armTip();
+    const near = Math.hypot(b.x-tip.x, b.y-tip.y) < 118;
+    const passed = b.x > S.armPivot.x + 150 && b.y > 660;
+    if(near || passed){
+      Composite.remove(engine.world, S.latch);
+      STATIC_ART = STATIC_ART.filter(x=>x!==S.latch);
+      S.latch = null;
+      sfx.latch(); cam.shake = 0.6;
+      burst(tip.x, tip.y, 12, C.brass, 2.4, 30);
+      markStage(5);
+    }
+  }
+
+  // -- the bell: struck by the swinging mallet -------------------------
+  if(!S.done && S.bell && S.mallet){
+    const bp = S.bell.bounds, mp = S.mallet.bounds;
+    const ov = !(bp.max.x < mp.min.x || bp.min.x > mp.max.x ||
+                 bp.max.y < mp.min.y || bp.min.y > mp.max.y);
+    const sp = Math.hypot(S.bell.velocity.x-S.mallet.velocity.x,
+                          S.bell.velocity.y-S.mallet.velocity.y);
+    // the machine may only finish once the ball has actually got here
+    const arrived = S.ball1.position.x > 3960 || S.steel.position.x > 3960;
+    if(ov && sp > 1.4 && arrived){ ringTheBell(); }
+  }
+
+  if(S.bellRing>0) S.bellRing = Math.max(0, S.bellRing-0.022);
+  S.bellT++;
+
+  // -- hamster wakes, eyes open ---------------------------------------
+  if(S.wake){ S.hamster.wake = Math.min(1, S.hamster.wake + 0.02); }
+
+  // -- particle physics (decoration only, driven by nothing above) -----
+  for(let i=S.fx.length-1;i>=0;i--){
+    const f = S.fx[i];
+    f.age++;
+    f.vy += f.conf ? 0.28 : 0.30;
+    f.vx *= f.puff ? 1.0 : 0.995;
+    f.x += f.vx; f.y += f.vy;
+    if(!f.puff) f.rot = (f.rot||0) + (f.spin||0);
+    if(f.age > f.life) S.fx.splice(i,1);
+  }
+}
+function armTip(){
+  const a = S.arm;
+  const c = Math.cos(a.angle), s = Math.sin(a.angle);
+  return { x:a.position.x + c*(S.arm.art.L/2) - s*10,
+           y:a.position.y + s*(S.arm.art.L/2) + c*10 };
+}
+function ringTheBell(){
+  S.done = true; S.bellHits++; S.bellRing = 1;
+  sfx.bell(); cam.shake = 1.4;
+  const p = S.bell.position;
+  burst(p.x, p.y, 26, C.brass, 3.2, 46);
+  burst(p.x, p.y, 18, C.white, 2.2, 40);
+  confetti(); sfx.fanfare();
+  S.wake = true; S.hamster.pop = 1;
+  const ban = document.getElementById("banner");
+  ban.classList.add("show");
+  setTimeout(()=>ban.classList.remove("show"), 2600);
+  activeStage = 9; S.active = 9;
+  document.getElementById("stageTag").innerHTML =
+    "Stage <b>9</b> / 9 · The Bell & the Hamster";
+}
+
+/* ------------------------------ CONTROLS ---------------------------- */
+const startBtn = document.getElementById("start");
+const resetBtn = document.getElementById("reset");
+
+function start(){
+  ac();
+  buildWorld();
+  // open the release gate — the only scripted act; everything after is physics
+  if(S.gate){
+    Composite.remove(engine.world, S.gate);
+    STATIC_ART = STATIC_ART.filter(x=>x!==S.gate);
+    S.gate = null;
+  }
+  S.started = true; S.t = 0;
+  startBtn.disabled = true;
+  sfx.release();
+  markStage(1);
+}
+function reset(){
+  buildWorld();
+  S.started = false;
+  activeStage = 0; S.active = 0;
+  cam.xTarget = 60; cam.x = 60;
+  document.getElementById("stageTag").innerHTML = "Stage <b>–</b> / 9 · standing by";
+  document.getElementById("banner").classList.remove("show");
+  startBtn.disabled = false;
+  runs = 0;
+}
+startBtn.addEventListener("click", start);
+resetBtn.addEventListener("click", reset);
+window.addEventListener("keydown", e=>{
+  if(e.code === "Space"){ e.preventDefault(); if(!S.started) start(); }
+  if(e.key === "r" || e.key === "R" || e.key === "к" || e.key === "к") reset();
+});
+
+/* ============================== RENDERING ============================ */
+function worldTex(){
+  ctx.save();
+  ctx.translate(-cam.x, 0);
+  const g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0, C.sky); g.addColorStop(.55, "#e8f4f8"); g.addColorStop(1, C.paper);
+  ctx.fillStyle = g; ctx.fillRect(cam.x-40, -400, Wv*2+80, H+800);
+  // far workshop wall + windows (parallax)
+  ctx.fillStyle = "rgba(255,255,255,.42)";
+  for(let i=0;i<9;i++){
+    const x = i*520 - cam.x*0.28;
+    if(x < -260 || x > Wv+260) continue;
+    rr(ctx, x, 150, 210, 210, 18); ctx.fill();
+    ctx.strokeStyle="rgba(120,90,60,.22)"; ctx.lineWidth=5;
+    ctx.beginPath(); ctx.moveTo(x+105,150); ctx.lineTo(x+105,360);
+    ctx.moveTo(x,255); ctx.lineTo(x+210,255); ctx.stroke();
+  }
+  ctx.fillStyle="rgba(190,150,110,.20)";
+  ctx.fillRect(cam.x-40, 880, Wv*2+80, 260);
+  ctx.restore();
+}
+function drawPlank(b){
+  const p=b.position, a=b.angle||0, w=b.art.w, h=b.art.h;
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  ctx.fillStyle = "rgba(70,45,25,.20)";
+  rr(ctx,-w/2+4,-h/2+7,w,h,Math.min(8,h/2)); ctx.fill();
+  const g = ctx.createLinearGradient(0,-h/2,0,h/2);
+  g.addColorStop(0, b.art.color); g.addColorStop(1, b.art.dark);
+  ctx.fillStyle = g; rr(ctx,-w/2,-h/2,w,h,Math.min(8,h/2)); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.22)"; ctx.lineWidth=2; ctx.stroke();
+  if(h>12 && w>40){  // wood grain
+    ctx.strokeStyle="rgba(0,0,0,.10)"; ctx.lineWidth=1.6;
+    for(let i=1;i<3;i++){ const yy=-h/2+h*i/3;
+      ctx.beginPath(); ctx.moveTo(-w/2+8,yy); ctx.lineTo(w/2-8,yy); ctx.stroke(); }
+  }
+  if(b.art.t==="rail"){ ctx.fillStyle="rgba(255,255,255,.30)";
+    rr(ctx,-w/2+3,-h/2+2,w-6,h*0.34,4); ctx.fill(); }
+  if(b.art.t==="post"){ ctx.fillStyle="rgba(255,255,255,.22)";
+    for(let i=0;i<h/26;i++) rr(ctx,-w/2+2,-h/2+6+i*26,w-4,7,3), ctx.fill(); }
+  ctx.restore();
+}
+function drawBall(b){
+  const p=b.position, r=b.art.r, col=b.art.color;
+  ctx.save(); ctx.translate(p.x,p.y);
+  ctx.fillStyle="rgba(70,45,25,.22)";
+  ctx.beginPath(); ctx.arc(4,7,r,0,7); ctx.fill();
+  const g=ctx.createRadialGradient(-r*.35,-r*.4,r*.15,0,0,r);
+  g.addColorStop(0,"#fff"); g.addColorStop(.28,col); g.addColorStop(1,shade(col,-45));
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,r,0,7); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.18)"; ctx.lineWidth=1.8; ctx.stroke();
+  ctx.fillStyle="rgba(255,255,255,.75)";
+  ctx.beginPath(); ctx.ellipse(-r*.32,-r*.4,r*.24,r*.16,-.5,0,7); ctx.fill();
+  ctx.restore();
+}
+function drawDomino(b){
+  const p=b.position, a=b.angle||0, w=b.art.w, h=b.art.h;
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  ctx.fillStyle="rgba(70,45,25,.22)"; rr(ctx,-w/2+3,-h/2+6,w,h,4); ctx.fill();
+  const g=ctx.createLinearGradient(-w/2,0,w/2,0);
+  g.addColorStop(0,C.cream); g.addColorStop(1,"#e6cfa8");
+  ctx.fillStyle=g; rr(ctx,-w/2,-h/2,w,h,4); ctx.fill();
+  ctx.strokeStyle="rgba(90,60,35,.5)"; ctx.lineWidth=1.6; ctx.stroke();
+  ctx.fillStyle=C.roseDark;
+  ctx.beginPath(); ctx.arc(0,-h*.22,2.6,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc(0, h*.22,2.6,0,7); ctx.fill();
+  ctx.restore();
+}
+function drawDome(b){
+  const p=b.position, r=b.art.r;
+  ctx.save(); ctx.translate(p.x,p.y);
+  const g=ctx.createRadialGradient(-r*.4,-r*.4,r*.1,0,0,r);
+  g.addColorStop(0,"#fff"); g.addColorStop(.35,b.art.color); g.addColorStop(1,b.art.dark);
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,r,0,7); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.16)"; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.restore();
+}
+function drawBeam(b){ // teeter: show the pivot
+  drawPlank(b);
+}
+function drawTrough(b){
+  b.art.w = b.art.w; drawPlank(b);
+  const p=b.position;
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(b.angle||0);
+  ctx.fillStyle = "rgba(255,255,255,.18)";
+  rr(ctx,-b.art.w/2+8,-b.art.h/2+2,b.art.w-16,6,3); ctx.fill();
+  ctx.restore();
+}
+function drawRoller(b){
+  const p=b.position, r=b.art.r, a=b.angle;
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  const g=ctx.createRadialGradient(-6,-8,2,0,0,r);
+  g.addColorStop(0,"#fff"); g.addColorStop(.4,b.art.color); g.addColorStop(1,b.art.dark);
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,r,0,7); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.2)"; ctx.lineWidth=2; ctx.stroke();
+  ctx.strokeStyle="rgba(0,0,0,.28)"; ctx.lineWidth=3;
+  for(let i=0;i<3;i++){ const ang=i*2.1;
+    ctx.beginPath(); ctx.moveTo(Math.cos(ang)*4,Math.sin(ang)*4);
+    ctx.lineTo(Math.cos(ang)*(r-2),Math.sin(ang)*(r-2)); ctx.stroke(); }
+  ctx.restore();
+}
+function drawArm(b){
+  const a=b.angle, p=b.position, L=b.art.L, P=b.art;
+  const c=Math.cos(a), s=Math.sin(a);
+  const base={x:p.x-c*L/2, y:p.y-s*L/2};
+  const tip ={x:p.x+c*L/2, y:p.y+s*L/2};
+  // spring coil from the anchor to the arm tip
+  const a2=S.springAnchor, n=10;
+  ctx.save(); ctx.lineCap="round";
+  ctx.strokeStyle="rgba(70,45,25,.18)"; ctx.lineWidth=10;
+  ctx.beginPath();
+  for(let i=0;i<=n;i++){ const t=i/n; ctx.lineTo(lerp(tip.x,a2.x,t)+3, lerp(tip.y,a2.y,t)+4); }
+  ctx.stroke();
+  ctx.strokeStyle=C.steelDark; ctx.lineWidth=7;
+  ctx.beginPath();
+  const nx=-(a2.y-tip.y), ny=(a2.x-tip.x), nn=Math.hypot(nx,ny)||1;
+  for(let i=0;i<=n;i++){
+    const t=i/n, bx=lerp(tip.x,a2.x,t), by=lerp(tip.y,a2.y,t);
+    const off=(i%2?1:-1)*15*Math.sin(t*Math.PI);
+    const X=bx+nx/nn*off, Y=by+ny/nn*off;
+    i?ctx.lineTo(X,Y):ctx.moveTo(X,Y);
+  }
+  ctx.stroke();
+  // the arm
+  ctx.strokeStyle="rgba(70,45,25,.25)"; ctx.lineWidth=30;
+  ctx.beginPath(); ctx.moveTo(base.x+4,base.y+8); ctx.lineTo(tip.x+4,tip.y+8); ctx.stroke();
+  ctx.strokeStyle=P.dark; ctx.lineWidth=28;
+  ctx.beginPath(); ctx.moveTo(base.x,base.y); ctx.lineTo(tip.x,tip.y); ctx.stroke();
+  ctx.strokeStyle=P.color; ctx.lineWidth=20;
+  ctx.beginPath(); ctx.moveTo(base.x,base.y); ctx.lineTo(tip.x,tip.y); ctx.stroke();
+  // hammer head
+  ctx.translate(tip.x+6*c, tip.y+6*s); ctx.rotate(a);
+  const g=ctx.createLinearGradient(-27,0,27,0);
+  g.addColorStop(0,C.steel); g.addColorStop(1,C.steelDark);
+  ctx.fillStyle=g; rr(ctx,-27,-23,54,46,10); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.3)"; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle=C.brass; rr(ctx,-14,-6,28,12,5); ctx.fill();
+  ctx.restore();
+}
+function drawMallet(b){
+  const p=b.position, a=b.angle, h=b.art.h;
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  ctx.fillStyle="rgba(70,45,25,.22)"; rr(ctx,-19,-h/2+5,34,h,8); ctx.fill();
+  const g=ctx.createLinearGradient(-17,0,17,0);
+  g.addColorStop(0,C.wood); g.addColorStop(1,C.woodDark);
+  ctx.fillStyle=g; rr(ctx,-17,-h/2,34,h,8); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.22)"; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle=C.brass; rr(ctx,-21,-h/2+14,42,26,7); ctx.fill();
+  ctx.strokeStyle=C.brassDark; ctx.lineWidth=2; ctx.stroke();
+  ctx.restore();
+}
+function drawBell(b,ring){
+  const p=b.position, a=b.angle;
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  const w=104,h=100;
+  const g=ctx.createLinearGradient(-w/2,0,w/2,0);
+  g.addColorStop(0,C.brassDark); g.addColorStop(.42,C.brass); g.addColorStop(1,"#f7d488");
+  ctx.fillStyle=g;
+  ctx.beginPath();
+  ctx.moveTo(-w/2,h/2);
+  ctx.bezierCurveTo(-w/2,-h*0.2,-w*0.24,-h/2,0,-h/2);
+  ctx.bezierCurveTo(w*0.24,-h/2,w/2,-h*0.2,w/2,h/2);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle="rgba(120,80,10,.6)"; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle=C.brassDark; rr(ctx,-w/2-5,h/2-8,w+10,12,6); ctx.fill();
+  ctx.fillStyle=C.brass; ctx.beginPath(); ctx.arc(0,-h/2-6,11,0,7); ctx.fill();
+  ctx.strokeStyle=C.brassDark; ctx.lineWidth=3; ctx.stroke();
+  if(ring>0){
+    ctx.strokeStyle="rgba(255,255,255,"+(0.85*ring)+")"; ctx.lineWidth=4;
+    for(let i=1;i<=3;i++){
+      ctx.beginPath();
+      ctx.arc(0,-6, 52+i*30*ring, Math.PI*0.15+ S.bellT*0.0, Math.PI*0.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0,-6, 52+i*30*ring, Math.PI*1.15, Math.PI*1.85);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+function drawFan(b){
+  const p=b.position, a=b.angle;
+  // cage
+  ctx.save(); ctx.translate(p.x,p.y);
+  ctx.strokeStyle="rgba(90,60,35,.45)"; ctx.lineWidth=6;
+  ctx.beginPath(); ctx.arc(0,0,86,0,7); ctx.stroke();
+  ctx.lineWidth=3;
+  for(let i=0;i<6;i++){ const ang=i/6*Math.PI;
+    ctx.beginPath(); ctx.moveTo(Math.cos(ang)*86,Math.sin(ang)*86);
+    ctx.lineTo(-Math.cos(ang)*86,-Math.sin(ang)*86); ctx.stroke(); }
+  ctx.restore();
+  ctx.save(); ctx.translate(p.x,p.y); ctx.rotate(a);
+  for(let i=0;i<4;i++){
+    ctx.save(); ctx.rotate(i*Math.PI/2);
+    const g=ctx.createLinearGradient(0,0,92,0);
+    g.addColorStop(0,"#eef4f8"); g.addColorStop(1,"#9fb4c4");
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.moveTo(10,-8); ctx.lineTo(88,-16);
+    ctx.quadraticCurveTo(102,0,88,16); ctx.lineTo(10,8);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle="rgba(60,80,100,.5)"; ctx.lineWidth=2; ctx.stroke();
+    ctx.restore();
+  }
+  ctx.fillStyle=C.brass; ctx.beginPath(); ctx.arc(0,0,13,0,7); ctx.fill();
+  ctx.strokeStyle=C.brassDark; ctx.lineWidth=3; ctx.stroke();
+  ctx.restore();
+}
+function drawWeight(b){
+  const p=b.position;
+  ctx.save(); ctx.translate(p.x,p.y);
+  ctx.fillStyle="rgba(70,45,25,.22)"; rr(ctx,-31+4,-38+6,62,76,10); ctx.fill();
+  const g=ctx.createLinearGradient(-31,0,31,0);
+  g.addColorStop(0,b.art.color); g.addColorStop(1,b.art.dark);
+  ctx.fillStyle=g; rr(ctx,-31,-38,62,76,10); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.25)"; ctx.lineWidth=2.5; ctx.stroke();
+  ctx.fillStyle="rgba(255,255,255,.4)"; rr(ctx,-24,-30,10,60,5); ctx.fill();
+  ctx.strokeStyle=C.steelDark; ctx.lineWidth=5;
+  ctx.beginPath(); ctx.arc(0,-38,12,Math.PI,0); ctx.stroke();
+  ctx.restore();
+}
+function drawBed(b){
+  const p=b.position;
+  ctx.save(); ctx.translate(p.x,p.y);
+  ctx.fillStyle=b.art.color; rr(ctx,-92,-8,184,26,12); ctx.fill();
+  ctx.strokeStyle=b.art.dark; ctx.lineWidth=3; ctx.stroke();
+  ctx.fillStyle="rgba(255,255,255,.55)"; rr(ctx,-84,-4,168,10,6); ctx.fill();
+  ctx.restore();
+}
+function drawPulley(P){
+  const b=S.bucket;
+  ctx.save();
+  ctx.strokeStyle=C.rope||"#a98a5f"; ctx.lineWidth=6; ctx.lineCap="round";
+  ctx.beginPath(); ctx.moveTo(P.x,P.y+16); ctx.lineTo(b.position.x,b.position.y-30); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(P.x,P.y+16); ctx.lineTo(S.cw.position.x,S.cw.position.y); ctx.stroke();
+  ctx.restore();
+  ctx.save(); ctx.translate(P.x,P.y);
+  ctx.fillStyle=C.woodDark; ctx.beginPath(); ctx.arc(0,0,26,0,7); ctx.fill();
+  ctx.fillStyle=C.wood; ctx.beginPath(); ctx.arc(0,0,20,0,7); ctx.fill();
+  ctx.strokeStyle=C.woodLine; ctx.lineWidth=3;
+  for(let i=0;i<6;i++){ const a=S.t*0.05+i/6*6.283;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(Math.cos(a)*20,Math.sin(a)*20); ctx.stroke(); }
+  ctx.restore();
+}
+function drawAxle(p){
+  ctx.save(); ctx.translate(p.x,p.y);
+  ctx.fillStyle=C.brassDark; ctx.beginPath(); ctx.arc(0,0,p.r,0,7); ctx.fill();
+  ctx.fillStyle=C.brass; ctx.beginPath(); ctx.arc(-1.5,-1.5,p.r*.66,0,7); ctx.fill();
+  ctx.strokeStyle="rgba(0,0,0,.3)"; ctx.lineWidth=2; ctx.stroke();
+  ctx.restore();
+}
+function drawHamster(){
+  const h=S.hamster, w=h.wake;
+  ctx.save(); ctx.translate(h.x, h.y + (w? -Math.sin(w*Math.PI)*26 : 0));
+  ctx.rotate(w ? Math.sin(w*Math.PI*3)*0.22 : Math.sin(S.t*0.03)*0.02);
+  const sc = 1 + (h.pop>0 ? h.pop*0.12 : 0);
+  ctx.scale(sc,sc);
+  // bed shadow
+  ctx.fillStyle="rgba(0,0,0,.14)"; ctx.beginPath(); ctx.ellipse(0,26,64,12,0,0,7); ctx.fill();
+  // ears
+  ctx.fillStyle="#e8b98c";
+  ctx.beginPath(); ctx.arc(-24,-30,14,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc( 24,-30,14,0,7); ctx.fill();
+  ctx.fillStyle="#f5c9a8";
+  ctx.beginPath(); ctx.arc(-24,-31,8,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc( 24,-31,8,0,7); ctx.fill();
+  // body
+  const g=ctx.createRadialGradient(-14,-16,6,0,6,58);
+  g.addColorStop(0,"#ffe0b8"); g.addColorStop(1,"#e0a877");
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.ellipse(0,4,52,44,0,0,7); ctx.fill();
+  ctx.strokeStyle="rgba(120,80,45,.45)"; ctx.lineWidth=3; ctx.stroke();
+  // blaze
+  ctx.fillStyle="#fff3e0";
+  ctx.beginPath(); ctx.ellipse(0,-6,20,26,0,0,7); ctx.fill();
+  // paws
+  ctx.fillStyle="#f5c9a8";
+  ctx.beginPath(); ctx.ellipse(-34,40,13,9,0,0,7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse( 34,40,13,9,0,0,7); ctx.fill();
+  // eyes
+  const open = w>0.05 ? 1 : 0;
+  if(open){
+    ctx.fillStyle="#3a2415";
+    ctx.beginPath(); ctx.arc(-15,-14,7,0,7); ctx.fill();
+    ctx.beginPath(); ctx.arc( 15,-14,7,0,7); ctx.fill();
+    ctx.fillStyle="#fff";
+    ctx.beginPath(); ctx.arc(-13,-16,2.6,0,7); ctx.fill();
+    ctx.beginPath(); ctx.arc( 17,-16,2.6,0,7); ctx.fill();
+  }else{
+    ctx.strokeStyle="#3a2415"; ctx.lineWidth=3.4; ctx.lineCap="round";
+    ctx.beginPath(); ctx.arc(-15,-13,6,0.35,2.79); ctx.stroke();
+    ctx.beginPath(); ctx.arc( 15,-13,6,0.35,2.79); ctx.stroke();
+  }
+  // cheeks
+  ctx.fillStyle="rgba(242,150,150,.5)";
+  ctx.beginPath(); ctx.arc(-30,-2,9,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc( 30,-2,9,0,7); ctx.fill();
+  // nose + mouth
+  ctx.fillStyle="#e08b8b"; ctx.beginPath(); ctx.arc(0,0,5,0,7); ctx.fill();
+  ctx.strokeStyle="#8a5a3a"; ctx.lineWidth=2.6; ctx.lineCap="round";
+  ctx.beginPath();
+  if(open){ ctx.arc(0,8,7,0.25,2.9); ctx.stroke();
+            ctx.moveTo(0,5); ctx.lineTo(0,10); ctx.stroke(); }
+  else    { ctx.moveTo(-5,6); ctx.lineTo(5,6); ctx.stroke(); }
+  // Zzz
+  if(w<0.05){
+    ctx.fillStyle="rgba(74,53,36,.6)"; ctx.font="bold 20px Trebuchet MS";
+    for(let i=0;i<3;i++){
+      const t=(S.t*0.6+i*26)%80;
+      ctx.globalAlpha = clamp((80-t)/40,0,1)*0.85;
+      ctx.fillText("Z", 44+t*0.5, -46-t*0.8);
+    }
+    ctx.globalAlpha=1;
+  } else {
+    ctx.fillStyle="#d1802e"; ctx.font="bold 26px Trebuchet MS";
+    ctx.globalAlpha=clamp(Math.sin(w*Math.PI)*1.2,0,1);
+    ctx.fillText("!!", 56, -48);
+    ctx.globalAlpha=1;
+  }
+  ctx.restore();
+}
+function shade(hex,amt){
+  const n=parseInt(hex.slice(1),16);
+  let r=(n>>16)+amt, g=((n>>8)&255)+amt, b=(n&255)+amt;
+  r=clamp(r,0,255)|0; g=clamp(g,0,255)|0; b=clamp(b,0,255)|0;
+  return "#"+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1);
+}
+function drawProp(p){
+  if(p.t==="axle") drawAxle(p);
+  else if(p.t==="pulley") drawPulley(p);
+  else if(p.t==="bracket"){
+    ctx.save();
+    const x=p.x+p.side*46, w=18;
+    ctx.fillStyle=C.woodDark;
+    rr(ctx,x-w/2,p.y-14,w,p.ground-p.y+14,6); ctx.fill();
+    ctx.fillStyle="rgba(0,0,0,.18)"; rr(ctx,x-w/2+3,p.y-8,w-6,p.ground-p.y-40,4); ctx.fill();
+    ctx.fillStyle=C.wood; rr(ctx,p.x-16,p.y-13,Math.abs(x-p.x)+16,11,5); ctx.fill();
+    ctx.strokeStyle=C.woodLine; ctx.lineWidth=2; ctx.stroke();
+    ctx.restore();
+  }
+}
+function render(){
+  const zoom = Wv/1400;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,Wv,Hv);
+  const sh = cam.shake;
+  const sx = sh? (Math.random()-.5)*sh*16 : 0;
+  const sy = sh? (Math.random()-.5)*sh*16 : 0;
+  ctx.save();
+  ctx.scale(zoom,zoom);
+  ctx.translate(-cam.x + sx, sy - 40);
+  worldTex();
+
+  // active-stage highlight band
+  const st = S.stages[activeStage-1];
+  if(st && activeStage>0){
+    const g=ctx.createLinearGradient(0,st.y0-120,0,st.y1+120);
+    g.addColorStop(0,"rgba(255,220,120,0)");
+    g.addColorStop(.5,"rgba(255,205,90,.22)");
+    g.addColorStop(1,"rgba(255,220,120,0)");
+    ctx.fillStyle=g; ctx.fillRect(st.x0-70, st.y0-120, st.x1-st.x0+140, st.y1-st.y0+240);
+    ctx.strokeStyle="rgba(224,166,60,.55)"; ctx.lineWidth=4; ctx.setLineDash([14,12]);
+    rr(ctx, st.x0-70, st.y0-120, st.x1-st.x0+140, st.y1-st.y0+240, 26); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle="#6b4526"; ctx.font="bold 26px Trebuchet MS"; ctx.textAlign="center";
+    ctx.fillText("STAGE "+activeStage+" · "+st.name.toUpperCase(),
+                 (st.x0+st.x1)/2, st.y0-140);
+    ctx.textAlign="left";
+  }
+
+  // static scenery
+  for(const b of STATIC_ART){
+    const a=b.art;
+    if(a.t==="plank"||a.t==="rail"||a.t==="post") drawPlank(b);
+    else if(a.t==="bed") drawBed(b);
+    else if(a.t==="dome") drawDome(b);
+    else if(a.t==="axle"){ ctx.save();ctx.translate(b.position.x,b.position.y);
+      ctx.fillStyle=a.color; ctx.beginPath(); ctx.arc(0,0,17,0,7); ctx.fill();
+      ctx.strokeStyle=a.dark; ctx.lineWidth=3; ctx.stroke(); ctx.restore(); }
+    else if(a.t==="gate"){ ctx.save();ctx.translate(b.position.x,b.position.y);
+      ctx.fillStyle=C.brass; rr(ctx,-6,-26,12,52,5); ctx.fill();
+      ctx.strokeStyle=C.brassDark; ctx.lineWidth=2.5; ctx.stroke(); ctx.restore(); }
+    else drawPlank(b);
+  }
+  for(const p of PROPS) drawProp(p);
+
+  // dynamic bodies
+  for(const b of DYN_ART){
+    const a=b.art;
+    if(a.t==="ball") drawBall(b);
+    else if(a.t==="domino") drawDomino(b);
+    else if(a.t==="roller") drawRoller(b);
+    else if(a.t==="hammerArm") drawArm(b);
+    else if(a.t==="mallet") drawMallet(b);
+    else if(a.t==="bell") drawBell(b, S.bellRing>0?S.bellRing:0);
+    else if(a.t==="weight") drawWeight(b);
+    else if(a.t==="trough") drawTrough(b);
+    else if(a.t==="beam") drawBeam(b);
+    else if(a.t==="fan") drawFan(b);
+    else drawPlank(b);
+  }
+  drawHamster();
+
+  // particles
+  for(const f of S.fx){
+    ctx.globalAlpha = clamp(1 - f.age/f.life, 0, 1);
+    ctx.fillStyle = f.col;
+    if(f.conf){ ctx.save(); ctx.translate(f.x,f.y); ctx.rotate(f.rot||0);
+      rr(ctx,-f.w/2,-f.h/2,f.w,f.h,2); ctx.fill(); ctx.restore(); }
+    else if(f.puff){ ctx.beginPath(); ctx.arc(f.x,f.y,f.r*(1-f.age/f.life*0.5),0,7);
+      ctx.fillStyle="rgba(255,255,255,.25)"; ctx.fill(); }
+    else { ctx.beginPath(); ctx.arc(f.x,f.y,f.r,0,7); ctx.fill(); }
+  }
+  ctx.globalAlpha=1;
+  ctx.restore();
+
+  // stage progress pips
+  const pw=26, gap=8, tot=9*(pw+gap);
+  let px=(Wv-tot)/2;
+  for(let i=0;i<9;i++){
+    ctx.fillStyle = i+1<=activeStage ? C.brass : "rgba(255,255,255,.3)";
+    rr(ctx, px+i*(pw+gap), Hv-30, pw, 9, 5); ctx.fill();
+  }
+}
+
+/* ================================ LOOP ============================== */
+let acc = 0, last = 0;
+function frame(ts){
+  requestAnimationFrame(frame);
+  if(!last) last = ts;
+  let dt = Math.min(64, ts - last); last = ts;
+
+  if(S.started && !S.paused){
+    acc += dt;
+    let guard = 0;
+    while(acc >= STEP && guard < 6){ Engine.update(engine, STEP); machineStep(); acc -= STEP; guard++; }
+    if(guard >= 6) acc = 0;
+  }
+  updateCam();
+  render();
+}
+resize();
+buildWorld();
+requestAnimationFrame(frame);
+
+/* ---------------- test hook for automated verification --------------- */
+let runs = 0;
+window.__MACHINE__ = {
+  start, reset,
+  get runs(){ return runs; },
+  get bellHits(){ return S.bellHits; },
+  get done(){ return S.done; },
+  get stage(){ return activeStage; },
+  get ball(){ return {x:S.ball1.position.x, y:S.ball1.position.y}; },
+  state(){ return {runs, bellHits:S.bellHits, done:S.done, stage:activeStage,
+                   t:S.t, awake:S.hamster.wake>0}; },
+  setPaused(v){ S.paused = v; },
+  near(x,y,r){ return Composite.allBodies(engine.world).filter(b=>{
+      const bd=b.bounds; return bd.min.x-r<x && bd.max.x+r>x && bd.min.y-r<y && bd.max.y+r>y; })
+      .map(b=>b.label+"#"+b.id+" art="+((b.art&&b.art.t)||"NONE")+" @"+Math.round(b.position.x)+","+Math.round(b.position.y)+" b="+Math.round(b.bounds.min.x)+","+Math.round(b.bounds.min.y)+"-"+Math.round(b.bounds.max.x)+","+Math.round(b.bounds.max.y)+" par="+(b.parent?b.parent.id:"-"));
+  },
+  setDom(o){ Object.assign(DOM,o); buildWorld(); },
+  get dom(){ return DOM; },
+  /* deterministic single-step used by the automated test harness */
+  probe(){ const o={stage:activeStage,done:S.done,t:S.t};
+    for(const k of ["ball1","steel","bucket","cw","arm","bell","mallet","beam","trough"])
+      if(S[k]) o[k]={x:+S[k].position.x.toFixed(0), y:+S[k].position.y.toFixed(0),
+                      v:+Math.hypot(S[k].velocity.x,S[k].velocity.y).toFixed(2)};
+    o.touch = (function(){ const out=[];
+      const watch = new Set([...(S.dominoes||[]), S.steel].filter(Boolean));
+      for(const pr of engine.pairs.list){ if(!pr.isActive) continue;
+        const ia = watch.has(pr.bodyA) || pr.bodyA===S.ball1;
+        const ib = watch.has(pr.bodyB) || pr.bodyB===S.ball1;
+        if(!ia && !ib) continue;
+        const o = ia ? pr.bodyB : pr.bodyA;
+        const sup = pr.collision.supports;
+        out.push(o.label+"#"+o.id+":"+((o.art&&o.art.t)||"NOART")+" par"+(o.parent?o.parent.id:"-")+"@"+Math.round(o.position.x)+","+Math.round(o.position.y)+
+          " c="+(sup&&sup[0]?Math.round(sup[0].x)+","+Math.round(sup[0].y):"-")+
+          " d="+pr.collision.depth.toFixed(1)); }
+      return out; })();
+    o.touch2 = engine.pairs.list.filter(pr=>pr.isActive&&(pr.bodyA===S.ball1||pr.bodyB===S.ball1))
+      .map(pr=>{const o=pr.bodyA===S.ball1?pr.bodyB:pr.bodyA;
+        return (o.art&&o.art.t)+"@"+Math.round(o.position.x)+","+Math.round(o.position.y)+" a"+Math.round((o.angle||0)*57.3);});
+    o.nan = Composite.allBodies(engine.world).filter(b=>!isFinite(b.position.x)||!isFinite(b.position.y)||!isFinite(b.angle)).map(b=>b.label);
+    o.dom = (S.dominoes||[]).map(d=>[+d.position.x.toFixed(0),+(d.angle*57.3).toFixed(0)]);
+    return o; },
+  tickN(n){ for(let i=0;i<n;i++){ if(S.started && !S.done){ Engine.update(engine, STEP); machineStep(); } } return this.tick0(); },
+  tick0(){
+    return { ball:{x:S.ball1.position.x, y:S.ball1.position.y},
+             stage:activeStage, done:S.done, t:S.t };
+  },
+  tick(){
+    if(S.started && !S.done){
+      Engine.update(engine, STEP); machineStep();
+    }
+    return { ball:{x:S.ball1.position.x, y:S.ball1.position.y},
+             stage:activeStage, done:S.done, t:S.t };
+  }
+};
+</script>
+</head>

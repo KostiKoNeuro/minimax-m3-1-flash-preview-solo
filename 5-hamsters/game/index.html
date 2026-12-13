@@ -1,0 +1,2441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Low-Poly 3D Hamster Habitat</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Ccircle cx=%2716%27 cy=%2718%27 r=%2711%27 fill=%27%23d9a05b%27/%3E%3Ccircle cx=%2710%27 cy=%279%27 r=%274%27 fill=%27%23d9a05b%27/%3E%3Ccircle cx=%2722%27 cy=%279%27 r=%274%27 fill=%27%23d9a05b%27/%3E%3Ccircle cx=%2712%27 cy=%2716%27 r=%272%27 fill=%27%23222%27/%3E%3Ccircle cx=%2720%27 cy=%2716%27 r=%272%27 fill=%27%23222%27/%3E%3C/svg%3E" />
+<style>
+  :root{
+    --bg:#0d1016; --panel:rgba(18,22,30,.82); --line:rgba(255,255,255,.10);
+    --fg:#e8edf4; --dim:#93a1b3; --acc:#ffb35c; --good:#7ddc9a; --warn:#ffd166; --bad:#ff7a7a;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:var(--bg);color:var(--fg);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  #app{position:fixed;inset:0}
+  canvas{display:block;width:100%;height:100%}
+
+  #ui{position:fixed;inset:0;pointer-events:none;z-index:5;
+      display:grid;grid-template-columns:auto 1fr auto;grid-template-rows:auto 1fr auto;
+      gap:10px;padding:10px;font-size:12px}
+  .panel{pointer-events:auto;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);
+    box-shadow:0 6px 24px rgba(0,0,0,.35);padding:9px 10px}
+  .panel h3{margin:0 0 6px;font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);font-weight:700}
+
+  #topLeft{grid-column:1;grid-row:1;min-width:212px}
+  #title{font-size:13px;font-weight:700;letter-spacing:.02em;display:flex;align-items:center;gap:7px}
+  #title .dot{width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 8px var(--acc)}
+  .row{display:flex;justify-content:space-between;gap:10px;line-height:1.55;white-space:nowrap}
+  .row span:first-child{color:var(--dim)}
+  .row span:last-child{font-family:var(--mono);font-variant-numeric:tabular-nums}
+  .bar{height:5px;border-radius:3px;background:rgba(255,255,255,.10);overflow:hidden;margin:3px 0 2px}
+  .bar i{display:block;height:100%;border-radius:3px;transition:width .18s linear}
+  .tag{display:inline-block;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:.04em}
+  .t-good{background:rgba(125,220,154,.16);color:var(--good)}
+  .t-warn{background:rgba(255,209,102,.16);color:var(--warn)}
+  .t-bad{background:rgba(255,122,122,.16);color:var(--bad)}
+  .t-info{background:rgba(255,179,92,.16);color:var(--acc)}
+  .t-mut{background:rgba(255,255,255,.08);color:var(--dim)}
+
+  #pop{grid-column:1;grid-row:2;align-self:start;min-width:212px;max-height:100%;overflow:auto}
+  #sel{grid-column:3;grid-row:1 / span 2;align-self:start;width:250px;max-height:100%;overflow:auto}
+  #feed{grid-column:3;grid-row:3;align-self:end;width:330px;max-height:190px;overflow:hidden;display:flex;flex-direction:column}
+  #ctrl{grid-column:1 / span 2;grid-row:3;align-self:end;justify-self:center}
+
+  .btn{pointer-events:auto;cursor:pointer;border:1px solid var(--line);background:rgba(255,255,255,.05);
+    color:var(--fg);border-radius:7px;padding:5px 9px;font-size:11px;font-weight:600;line-height:1.2;
+    font-family:inherit;transition:background .12s,border-color .12s;white-space:nowrap}
+  .btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.22)}
+  .btn:active{transform:translateY(1px)}
+  .btn.on{background:rgba(255,179,92,.20);border-color:rgba(255,179,92,.5);color:#ffd9a8}
+  .btn.grp{display:inline-block}
+  .grp{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:rgba(255,255,255,.05)}
+  .grp .btn{border:0;border-radius:0;padding:5px 8px}
+  .grp .btn + .btn{border-left:1px solid var(--line)}
+  #ctrl .wrap{display:flex;gap:7px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .sep{width:1px;height:20px;background:var(--line)}
+
+  #feedList{margin:0;padding:0;list-style:none;font-size:11px;line-height:1.5;overflow:hidden}
+  #feedList li{display:flex;gap:7px;padding:1px 0;border-bottom:1px solid rgba(255,255,255,.045);animation:fin .3s ease}
+  @keyframes fin{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+  #feedList .t{font-family:var(--mono);color:#5d6a7c;flex:0 0 42px;text-align:right}
+  #feedList .m{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ev-b{border-left:2px solid var(--good);padding-left:6px}
+  .ev-d{border-left:2px solid var(--bad);padding-left:6px}
+  .ev-c{border-left:2px solid #59a5f5;padding-left:6px}
+  .ev-r{border-left:2px solid #c58af9;padding-left:6px}
+  .ev-a{border-left:2px solid rgba(255,255,255,.15);padding-left:6px}
+  .muted{color:var(--dim)}
+  .sect{margin-top:8px;padding-top:7px;border-top:1px solid var(--line)}
+  #selName{font-size:14px;font-weight:700;display:flex;align-items:center;gap:7px;margin-bottom:2px}
+  #selName .sw{width:11px;height:11px;border-radius:3px;border:1px solid rgba(255,255,255,.3)}
+  #selEmpty{color:var(--dim);font-size:11px;line-height:1.5}
+  .k{color:var(--dim);font-size:11px}
+  .chk{display:flex;align-items:center;gap:6px;cursor:pointer;user-select:none}
+  .chk input{accent-color:var(--acc);margin:0}
+  #hud{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:4;pointer-events:none;
+       display:none;font-family:var(--mono);font-size:11px;color:#9fb0c4;background:rgba(0,0,0,.45);
+       padding:3px 8px;border-radius:6px;white-space:nowrap}
+  @media (max-width:900px){
+    #feed{display:none}
+    #sel{width:210px}
+    #pop{font-size:11px;min-width:190px}
+    #topLeft{min-width:190px}
+  }
+  @media (max-width:640px){
+    #ui{font-size:11px;gap:7px;padding:7px}
+    #sel{grid-column:3;grid-row:1;width:170px}
+    #pop{max-height:44vh}
+    #ctrl .btn{padding:5px 7px;font-size:10px}
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="hud">loading…</div>
+
+<div id="ui">
+
+  <div class="panel" id="topLeft">
+    <div id="title"><span class="dot"></span>Hamster Habitat</div>
+    <div class="row"><span>Time</span><span id="sClock">00:00</span></div>
+    <div class="row"><span>Day cycle</span><span id="sPhase">day</span></div>
+    <div class="row"><span>Speed</span><span id="sSpeed">1.0x</span></div>
+    <div class="row"><span>FPS</span><span id="sFps">–</span></div>
+    <div class="row"><span>Seed</span><span id="sSeed">–</span></div>
+  </div>
+
+  <div class="panel" id="pop">
+    <h3>Population</h3>
+    <div class="row"><span>Living / target</span><span id="sPop">0 / 6–14</span></div>
+    <div class="bar"><i id="sPopBar" style="width:0%;background:linear-gradient(90deg,#7ddc9a,#ffb35c)"></i></div>
+    <div class="row"><span>Hard cap</span><span id="sCap">0 / 18</span></div>
+    <div class="row"><span>Pups / juvs / adults / seniors</span><span id="sAges">0/0/0/0</span></div>
+    <div class="row"><span>Pregnancies</span><span id="sPreg">0</span></div>
+    <div class="row"><span>Reserved slots</span><span id="sRes">0</span></div>
+    <div class="row"><span>Births / deaths / rescues</span><span id="sVital">0 / 0 / 0</span></div>
+    <div class="row"><span>Peak population</span><span id="sPeak">0</span></div>
+    <div class="row"><span>Breeding</span><span id="sBreed"><span class="tag t-mut">–</span></span></div>
+
+    <div class="sect">
+      <h3>Habitat</h3>
+      <div class="row"><span>Food pellets</span><span id="sFood">0</span></div>
+      <div class="bar"><i id="sFoodBar" style="width:0%;background:#c98a4b"></i></div>
+      <div class="row"><span>Water level</span><span id="sWater">0%</span></div>
+      <div class="bar"><i id="sWaterBar" style="width:0%;background:#59a5f5"></i></div>
+      <div class="row"><span>Wheel</span><span id="sWheel">free</span></div>
+      <div class="row"><span>In house</span><span id="sHouse">0 / 2</span></div>
+      <div class="row"><span>Sleeping now</span><span id="sSleep">0</span></div>
+      <div class="row"><span>Auto care</span><span id="sCare"><span class="tag t-good">on</span></span></div>
+    </div>
+
+    <div class="sect">
+      <h3>Lifetime</h3>
+      <div class="row"><span>Wheel runs</span><span id="lRuns">0</span></div>
+      <div class="row"><span>Food eaten</span><span id="lFood">0</span></div>
+      <div class="row"><span>Sim time</span><span id="lTime">0m</span></div>
+      <div class="row"><span>Births / deaths</span><span id="lVital">0 / 0</span></div>
+      <div class="row"><span>Rescue arrivals</span><span id="lResc">0</span></div>
+      <div class="row"><span>Peak population</span><span id="lPeak">0</span></div>
+    </div>
+  </div>
+
+  <div class="panel" id="sel">
+    <h3>Selected hamster</h3>
+    <div id="selEmpty">Click any hamster in the scene to inspect it.<br/>Drag to orbit · scroll to zoom · right-drag to pan.</div>
+    <div id="selBody" style="display:none">
+      <div id="selName"><span class="sw"></span><span class="n">–</span></div>
+      <div class="row"><span>State</span><span id="qState">–</span></div>
+      <div class="row"><span>Life stage</span><span id="qStage">–</span></div>
+      <div class="row"><span>Sex</span><span id="qSex">–</span></div>
+      <div class="row"><span>Age / lifespan</span><span id="qAge">–</span></div>
+      <div class="row"><span>Generation</span><span id="qGen">–</span></div>
+      <div class="row"><span>Parents</span><span id="qPar">–</span></div>
+      <div class="row"><span>Hunger</span><span id="qHun">–</span></div>
+      <div class="bar"><i id="qHunBar" style="width:0%"></i></div>
+      <div class="row"><span>Thirst</span><span id="qThi">–</span></div>
+      <div class="bar"><i id="qThiBar" style="width:0%"></i></div>
+      <div class="row"><span>Energy</span><span id="qEne">–</span></div>
+      <div class="bar"><i id="qEneBar" style="width:0%"></i></div>
+      <div class="row"><span>Health</span><span id="qHea">–</span></div>
+      <div class="bar"><i id="qHeaBar" style="width:0%"></i></div>
+      <div class="row"><span>Social / curious</span><span id="qSoc">–</span></div>
+      <div class="row"><span>Breeding</span><span id="qBreed">–</span></div>
+      <div class="sect">
+        <div class="row"><span>Distance walked</span><span id="qDist">–</span></div>
+        <div class="row"><span>Wheel runs</span><span id="qRuns">–</span></div>
+        <div class="row"><span>Food eaten</span><span id="qAte">–</span></div>
+        <div class="row"><span>Water drunk</span><span id="qDrank">–</span></div>
+      </div>
+      <div class="sect" style="display:flex;gap:6px">
+        <button class="btn" id="btnFollow">Follow camera</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" id="feed">
+    <h3>Event feed</h3>
+    <ul id="feedList"></ul>
+  </div>
+
+  <div class="panel" id="ctrl">
+    <div class="wrap">
+      <button class="btn" id="btnPause">⏸ Pause</button>
+      <div class="sep"></div>
+      <div class="grp" id="speedGrp">
+        <button class="btn" data-sp="0.5">0.5×</button>
+        <button class="btn on" data-sp="1">1×</button>
+        <button class="btn" data-sp="2">2×</button>
+        <button class="btn" data-sp="4">4×</button>
+      </div>
+      <div class="sep"></div>
+      <button class="btn" id="btnFood">＋ Food</button>
+      <button class="btn" id="btnWater">＋ Water</button>
+      <label class="chk k"><input type="checkbox" id="chkCare" checked> Auto care</label>
+      <div class="sep"></div>
+      <button class="btn" id="btnFollow2">👁 Follow</button>
+      <button class="btn" id="btnCam">⟲ Camera</button>
+      <div class="sep"></div>
+      <button class="btn" id="btnClear">Clear stats</button>
+      <button class="btn" id="btnReset">↺ Reset sim</button>
+    </div>
+  </div>
+
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+/* =====================================================================================
+   LOW-POLY 3D HAMSTER HABITAT
+   Single file. Three.js + OrbitControls from CDN via import map. Everything procedural.
+   Sections: CFG -> utils -> renderer -> habitat -> nav grid -> particles -> hamster
+             -> population -> simulation -> UI -> main loop
+   ===================================================================================== */
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ------------------------------------------------------------------ 1. CONFIG ----
+   POPULATION BALANCE RATIONALE
+   -----------------------------
+   * A simulation "day" is 180 s.  A hamster lives 150-240 s, i.e. roughly one day, so
+     a viewer watching at 1x sees several generations inside ~10 minutes, and natural
+     deaths are visible on a human timescale.
+   * Maturity at 40 s (pup 0-18 s, juvenile 18-40 s) is long enough that pups cannot
+     breed, which is the main brake on runaway booms.
+   * Gestation 14 s + female cooldown 30 s + recovery 25 s => one litter per female
+     roughly every 70 s.  With a 150-240 s lifespan the replacement rate needed to hold
+     a steady population of N is N/190 litters-ish per second, so a handful of fertile
+     females is enough to sustain N in the 6-14 band.
+   * Fertility is a continuous throttle (popMult x resourceMult x energy), NOT a
+     hard on/off switch, and the target band 6..14 with a soft shoulder at 12 means the
+     curve is flat (no boom) inside 9-12 and steepens above it, producing a soft
+     equilibrium rather than a crash.
+   * Capacity is enforced by *reserving a whole litter before pregnancy starts*:
+     living + reserved + litterSize <= CAP(18) is checked and the reservation is taken
+     atomically, so simultaneous pregnancies can never push the population past the cap.
+   * Death is old age, or health erosion from prolonged critical hunger/thirst
+     (0.010 health/s at critical => ~100 s of continuous starvation to die, and health
+     regenerates when fed) - brief shortages delay breeding and slow growth, they do
+     not massacre the herd.
+   * Rescue/adoption is a *last resort* only: it fires when the population is empty or
+     stays below the recovery threshold (4) for `grace` sim-seconds, and is rate limited
+     by a cooldown, a per-run maximum and the same capacity rule.  Normal renewal is
+     reproduction.
+   * Automatic care keeps finite food/water topped up in controlled logged amounts so
+     the target population is supported, but care is rate limited (cooldown) and keeps a
+     buffer, so bursts of newborns really do dip the reserves below the buffer and
+     feed back into breeding + needs.
+   ----------------------------------------------------------------------------------- */
+const CFG = {
+  // world
+  DAY: 180,                 // sim seconds per full day/night cycle
+  CAGE: { x0:-8, x1:8, z0:-5, z1:5 },
+  GRID: { cell:0.4, zMin:-6.8 },
+  PLATFORM: { x0:2.0, x1:7.0, z0:0.6, z1:4.2, y:1.30 },
+  RAMP:     { x0:3.6, x1:5.4, z0:-1.2, z1:0.6, yLow:0.02 },
+  MAX_STEP_H: 0.36,         // max walkable height difference per step (forces the ramp)
+
+  // population
+  CAP: 18,
+  TARGET_MIN: 6, TARGET_MID: 9, TARGET_MAX: 14,
+  START_POP: 5,
+  STAGE_PUP: 18, STAGE_JUV: 36,
+  LIFESPAN: [150, 240],
+  GESTATION: 12,
+  LITTER: [2, 5],
+  FEMALE_CD: 24, MALE_CD: 16, RECOVERY_CD: 18,
+  COURT_TIME: [2.2, 3.6],
+
+  // resources
+  FOOD:   { max:48, eatRate:0.42, satiate:0.42, careBelow:18, careAdd:22, careCd:9,   refill:26 },
+  WATER:  { max:100, drinkRate:1.2, satiate:0.55, careBelow:30, careAdd:45, careCd:11, refill:55 },
+
+  // needs rates (per sim second)
+  NEED: {
+    hunger:{ pup:1/130, juv:1/190, adult:1/260 },
+    thirst:{ pup:1/150, juv:1/195, adult:1/225 },
+    energyAwake:1/110, energyRun:1/45, energySleep:1/40,
+    social:1/200, curiousDown:1/120, curiousUp:1/26
+  },
+  HEALTH: { critHunger:0.88, critThirst:0.90, drain:0.0100, regen:0.0105, min:0 },
+
+  // rescue / adoption (logged, capacity-checked, cooldown limited)
+  RESCUE: { minPop:2, emptyGrace:18, lowGrace:90, pairGrace:60, cooldown:90, maxPerRun:8, count:2 },
+
+  // movement
+  MOVE: { accel:11, arrive:0.55, turn:7.0, sep:0.95, radius:0.24 },
+  SPEED: { wander:0.72, seek:1.05, run:2.05, pup:0.80, juv:0.92, senior:0.72 },
+  WHEEL: { r:0.95, maxOmega:3.2, minRun:5, maxRun:22 },
+
+  STORE_KEY:'habitat3d.stats.v1',
+  START_SEED: 20260101,
+};
+
+/* -------------------------------------------------------------------- 2. UTILS ---*/
+const clamp=(v,a,b)=>v<a?a:(v>b?b:v);
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smoothstep=t=>t*t*(3-2*t);
+const TAU=Math.PI*2;
+function angLerp(a,b,t){let d=((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI;return a+d*t;}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=(t+Math.imul(t^t>>>7,61|t))^t;return((t^t>>>14)>>>0)/4294967296;};}
+let RNG=mulberry32(CFG.START_SEED);
+const rnd=()=>RNG();
+const rr=(a,b)=>a+RNG()*(b-a);
+const ri=(a,b)=>Math.floor(a+RNG()*(b-a+1));
+const pick=arr=>arr[Math.floor(RNG()*arr.length)];
+const chance=p=>RNG()<p;
+const fmtT=s=>{s=Math.max(0,Math.floor(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+const $=id=>document.getElementById(id);
+const COL=hex=>new THREE.Color(hex);
+
+/* scratch vectors – reused every frame to avoid per-frame allocation */
+const _v1=new THREE.Vector3(),_v2=new THREE.Vector3(),_v3=new THREE.Vector3(),
+      _v4=new THREE.Vector3(),_q1=new THREE.Quaternion(),_e1=new THREE.Euler(),_m1=new THREE.Matrix4(),
+      _c1=new THREE.Color(),_c2=new THREE.Color();
+
+/* ---------------------------------------------------------------- 3. RENDERER ----*/
+const app=$('app');
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.06;
+app.appendChild(renderer.domElement);
+
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(46,innerWidth/innerHeight,0.1,300);
+camera.position.set(-9.5,9.2,13.5);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,0.6,0);
+controls.enableDamping=true; controls.dampingFactor=0.075;
+controls.minDistance=4; controls.maxDistance=34;
+controls.maxPolarAngle=Math.PI*0.495;
+controls.update();
+
+/* lights */
+const hemi=new THREE.HemisphereLight(0xbcd8f2,0x4a3f33,0.85); scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0d8,2.1);
+sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);
+sun.shadow.camera.near=1; sun.shadow.camera.far=42;
+sun.shadow.camera.left=-11; sun.shadow.camera.right=11;
+sun.shadow.camera.top=11; sun.shadow.camera.bottom=-11;
+sun.shadow.bias=-0.0007; sun.shadow.normalBias=0.022;
+scene.add(sun); scene.add(sun.target);
+const fill=new THREE.DirectionalLight(0xa9c8ff,0.35); fill.position.set(7,6,-9); scene.add(fill);
+const moon=new THREE.Mesh(new THREE.SphereGeometry(1.1,14,10),
+  new THREE.MeshBasicMaterial({color:0xf2f6ff,fog:false}));
+moon.position.set(9,9,-14); scene.add(moon);
+
+/* sky dome (procedural gradient) + stars */
+const skyU={top:{value:COL('#8fc3ec')},bot:{value:COL('#e9dcc4')}};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(90,24,16),new THREE.ShaderMaterial({
+  side:THREE.BackSide,depthWrite:false,uniforms:skyU,
+  vertexShader:'varying vec3 vW;void main(){vW=(modelMatrix*vec4(position,1.0)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'uniform vec3 top;uniform vec3 bot;varying vec3 vW;void main(){float h=clamp(normalize(vW).y*0.5+0.5,0.0,1.0);gl_FragColor=vec4(mix(bot,top,pow(h,0.72)),1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'
+}));
+scene.add(sky);
+const starGeo=new THREE.BufferGeometry(),starPos=new Float32Array(420*3);
+for(let i=0;i<420;i++){const a=rnd()*TAU,e=0.06+rnd()*1.25,r=78;starPos[i*3]=Math.cos(a)*Math.cos(e)*r;starPos[i*3+1]=Math.sin(e)*r;starPos[i*3+2]=Math.sin(a)*Math.cos(e)*r;}
+starGeo.setAttribute('position',new THREE.BufferAttribute(starPos,3));
+const starMat=new THREE.PointsMaterial({color:0xffffff,size:1.5,sizeAttenuation:false,transparent:true,opacity:0,depthWrite:false,fog:false});
+const stars=new THREE.Points(starGeo,starMat); scene.add(stars);
+
+/* shared geometry cache (reused by every mesh -> no per-frame allocation) */
+const GEO={
+  body:new THREE.IcosahedronGeometry(1,1),
+  blob:new THREE.IcosahedronGeometry(1,0),
+  ico2:new THREE.IcosahedronGeometry(1,2),
+  sph:new THREE.SphereGeometry(1,14,9),
+  cyl:new THREE.CylinderGeometry(1,1,1,12),
+  cyl7:new THREE.CylinderGeometry(1,1,1,7),
+  cylOpen:new THREE.CylinderGeometry(1,1,1,12,1,true),
+  cone:new THREE.ConeGeometry(1,1,9),
+  box:new THREE.BoxGeometry(1,1,1),
+  plane:new THREE.PlaneGeometry(1,1),
+  ring:new THREE.TorusGeometry(1,0.055,6,26),
+  ear:new THREE.CircleGeometry(1,9),
+  chip:new THREE.CylinderGeometry(1,1,0.16,6),
+  tetra:new THREE.TetrahedronGeometry(1,0),
+  torusR:new THREE.TorusGeometry(1,0.1,7,20),
+};
+const MAT={
+  tray:new THREE.MeshStandardMaterial({color:0x9a7a58,roughness:.92,flatShading:true}),
+  glass:new THREE.MeshStandardMaterial({color:0xdff0ff,roughness:.08,metalness:0,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false}),
+  bar:new THREE.MeshStandardMaterial({color:0xc3ccd6,roughness:.35,metalness:.55,flatShading:true}),
+  dark:new THREE.MeshStandardMaterial({color:0x3b4048,roughness:.8,flatShading:true}),
+  wood:new THREE.MeshStandardMaterial({color:0xc39a67,roughness:.85,flatShading:true}),
+  woodD:new THREE.MeshStandardMaterial({color:0xa07a4c,roughness:.88,flatShading:true}),
+  mint:new THREE.MeshStandardMaterial({color:0x6fc3a5,roughness:.6,flatShading:true}),
+  brick:new THREE.MeshStandardMaterial({color:0xd98f6a,roughness:.85,flatShading:true}),
+  straw:new THREE.MeshStandardMaterial({color:0xe0b968,roughness:.9,flatShading:true}),
+  roof:new THREE.MeshStandardMaterial({color:0x7c6bb0,roughness:.8,flatShading:true}),
+  metal:new THREE.MeshStandardMaterial({color:0x9aa6b2,roughness:.3,metalness:.7,flatShading:true}),
+  strawDark:new THREE.MeshStandardMaterial({color:0xb98f45,roughness:.9,flatShading:true}),
+  ramp:new THREE.MeshStandardMaterial({color:0xe3bd82,roughness:.85,flatShading:true}),
+  bowlIn:new THREE.MeshStandardMaterial({color:0xf0e2d2,roughness:.8,flatShading:true}),
+};
+
+/* --------------------------------------------------------------- 4. HABITAT -----*/
+const HAB={};   // anchors used by logic + rendering
+
+/* height field: floor 0, ramp slope, platform top. This is the single source of truth
+   used by the nav grid, movement and mesh placement, so they can never disagree. */
+function heightAt(x,z){
+  const R=CFG.RAMP,P=CFG.PLATFORM;
+  if(x>=R.x0&&x<=R.x1&&z>=R.z0&&z<=R.z1)
+    return R.yLow+(P.y-R.yLow)*(z-R.z0)/(R.z1-R.z0);
+  if(x>=P.x0&&x<=P.x1&&z>=P.z0&&z<=P.z1) return P.y;
+  return 0;
+}
+
+const habitat=new THREE.Group(); scene.add(habitat);
+function addMesh(g,m,pos,scale,rot,parent,cast=true,recv=true){
+  const o=new THREE.Mesh(g,m);
+  if(pos)o.position.set(pos[0],pos[1],pos[2]);
+  if(scale)o.scale.set(scale[0],scale[1],scale[2]);
+  if(rot)o.rotation.set(rot[0],rot[1],rot[2]);
+  o.castShadow=cast; o.receiveShadow=recv;
+  (parent||habitat).add(o); return o;
+}
+
+/* --- procedural canvas texture for the tray floor (generated in code, no files) --- */
+function makeTrayTexture(){
+  const s=512,c=document.createElement('canvas');c.width=c.height=s;
+  const g=c.getContext('2d');
+  g.fillStyle='#8f7048';g.fillRect(0,0,s,s);
+  for(let i=0;i<5200;i++){const x=rnd()*s,y=rnd()*s,r=rr(2,9);
+    g.fillStyle='rgba('+ri(120,190)+','+ri(88,140)+','+ri(52,96)+','+rr(.04,.13).toFixed(3)+')';
+    g.beginPath();g.ellipse(x,y,r,r*rr(.5,1),rnd()*TAU,0,TAU);g.fill();}
+  for(let i=0;i<70;i++){const y=rnd()*s;g.strokeStyle='rgba(60,42,24,'+rr(.03,.09).toFixed(3)+')';
+    g.lineWidth=rr(1,5);g.beginPath();g.moveTo(0,y);g.bezierCurveTo(s*.3,y+rr(-14,14),s*.7,y+rr(-14,14),s,y);g.stroke();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(3,2);t.anisotropy=4;
+  return t;
+}
+const trayMat=new THREE.MeshStandardMaterial({map:makeTrayTexture(),roughness:.95,flatShading:false});
+
+/* ---- cage tray, walls, bars, entrance ---- */
+const C=CFG.CAGE;
+addMesh(GEO.box,trayMat,[(C.x0+C.x1)/2,-0.16,(C.z0+C.z1)/2],[C.x1-C.x0+0.5,0.32,C.z1-C.z0+0.5],null,habitat,false,true);
+addMesh(GEO.box,MAT.tray,[(C.x0+C.x1)/2,-0.06,(C.z0+C.z1)/2],[C.x1-C.x0+0.62,0.16,C.z1-C.z0+0.62],null,habitat);
+const WALL_H=2.9, WT=0.06;
+function wallPanel(cx,cz,sx,sz,h){
+  addMesh(GEO.box,MAT.glass,[cx,h/2,cz],[sx,h,sz],null,habitat,false,false);
+  addMesh(GEO.box,MAT.bar,[cx,h,cz],[sx+0.04,0.05,sz+0.04],null,habitat);
+  addMesh(GEO.box,MAT.bar,[cx,0.02,cz],[sx+0.04,0.05,sz+0.04],null,habitat);
+}
+const ENT={x:-1.0,w:1.7};          // entrance gap on the south wall
+addMesh(GEO.box,MAT.glass,[(-C.x1+ENT.x-ENT.w/2)/2,WALL_H/2,C.z0-0.03],[(-C.x1)-(ENT.x-ENT.w/2),WALL_H,WT],null,habitat,false,false);
+addMesh(GEO.box,MAT.glass,[(ENT.x+ENT.w/2+C.x1)/2,WALL_H/2,C.z0-0.03],[(C.x1)-(ENT.x+ENT.w/2),WALL_H,WT],null,habitat,false,false);
+wallPanel(0,C.z0-0.03,(-C.x1+ENT.x-ENT.w/2),WT,WALL_H);
+addMesh(GEO.box,MAT.bar,[ENT.x-ENT.w/2,0.02,C.z0-0.03],[0.05,0.05,WT+0.04],null,habitat);
+addMesh(GEO.box,MAT.bar,[ENT.x+ENT.w/2,0.02,C.z0-0.03],[0.05,0.05,WT+0.04],null,habitat);
+wallPanel(0,C.z1+0.03,C.x1-C.x0+0.2,WT,WALL_H);
+wallPanel(C.x0-0.03,0,WT,C.z1-C.z0+0.2,WALL_H);
+wallPanel(C.x1+0.03,0,WT,C.z1-C.z0+0.2,WALL_H);
+/* vertical supports */
+for(let x=C.x0;x<=C.x1+0.01;x+=2) for(const z of [C.z0-0.03,C.z1+0.03]) addMesh(GEO.cyl,MAT.bar,[x,WALL_H/2,z],[0.05,WALL_H,0.05],null,habitat);
+for(const x of [C.x0-0.03,C.x1+0.03]) for(let z=C.z0;z<=C.z1+0.01;z+=2.5) addMesh(GEO.cyl,MAT.bar,[x,WALL_H/2,z],[0.05,WALL_H,0.05],null,habitat);
+/* top rim */
+addMesh(GEO.box,MAT.bar,[0,WALL_H,0],[C.x1-C.x0+0.3,0.07,0.07],null,habitat);
+for(const z of [C.z0-0.03,C.z1+0.03]) addMesh(GEO.box,MAT.bar,[0,WALL_H,z],[0.07,0.07,C.z1-C.z0+0.3],null,habitat);
+/* entrance portal + delivery carrier outside */
+addMesh(GEO.box,MAT.mint,[ENT.x-ENT.w/2-0.06,0.62,C.z0-0.05],[0.14,1.24,0.16],null,habitat);
+addMesh(GEO.box,MAT.mint,[ENT.x+ENT.w/2+0.06,0.62,C.z0-0.05],[0.14,1.24,0.16],null,habitat);
+addMesh(GEO.box,MAT.mint,[ENT.x,1.26,C.z0-0.05],[ENT.w+0.3,0.14,0.16],null,habitat);
+HAB.entrance={x:ENT.x,z:C.z0-0.02};
+addMesh(GEO.box,MAT.dark,[ENT.x,0.24,C.z0-1.35],[1.4,0.5,0.75],null,habitat);
+addMesh(GEO.box,MAT.mint,[ENT.x,0.51,C.z0-1.35],[1.46,0.07,0.8],null,habitat);
+HAB.carrierOut={x:ENT.x,z:C.z0-1.45};
+
+/* ---- platform + ramp ---- */
+const P=CFG.PLATFORM,R=CFG.RAMP;
+const platW=P.x1-P.x0,platD=P.z1-P.z0,platCX=(P.x0+P.x1)/2,platCZ=(P.z0+P.z1)/2;
+addMesh(GEO.box,MAT.wood,[platCX,P.y/2,platCZ],[platW,P.y,platD],null,habitat);
+addMesh(GEO.box,MAT.woodD,[platCX,P.y+0.03,platCZ],[platW+0.12,0.06,platD+0.12],null,habitat);
+for(const sx of [P.x0+0.3,P.x1-0.3]) addMesh(GEO.box,MAT.woodD,[sx,P.y+0.2,P.z1+0.01],[0.1,0.4,0.08],null,habitat);
+/* ramp as an explicit wedge so the mesh matches heightAt() exactly */
+function wedgeGeo(x0,x1,z0,z1,y0,y1){
+  const v=[],n=[],ix=[];
+  const P8=[[x0,y0,z0],[x1,y0,z0],[x1,y1,z1],[x0,y1,z1],[x0,0,z0],[x1,0,z0],[x1,0,z1],[x0,0,z1]];
+  const F=[[0,1,2,3],[7,6,5,4],[4,5,1,0],[3,2,6,7],[0,3,7,4],[5,6,2,1]];
+  for(const f of F){const a=P8[f[0]],b=P8[f[1]],c=P8[f[2]],d=P8[f[3]];
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],wx=c[0]-a[0],wy=c[1]-a[1],wz=c[2]-a[2];
+    let nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+    for(const p of [a,b,c,a,c,d]){v.push(p[0],p[1],p[2]);n.push(nx,ny,nz);}}
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+  g.setAttribute('normal',new THREE.Float32BufferAttribute(n,3));
+  return g;
+}
+addMesh(wedgeGeo(R.x0,R.x1,R.z0,R.z1,R.yLow,P.y),MAT.ramp,null,null,null,habitat);
+for(const sx of [R.x0,R.x1]) addMesh(GEO.box,MAT.woodD,[sx,(P.y+R.yLow)/2+0.06,R.z0+R.z1/2],[0.06,0.12,R.z1-R.z0],[Math.atan2(P.y-R.yLow,R.z1-R.z0),0,0],habitat);
+/* little anti-slip rungs on the ramp */
+for(let i=0;i<6;i++){const t=i/6.05;const z=lerp(R.z0,R.z1,t),y=heightAt((R.x0+R.x1)/2,z);
+  addMesh(GEO.box,MAT.strawDark,[(R.x0+R.x1)/2,y+0.012,z],[R.x1-R.x0-0.14,0.03,0.05],null,habitat);}
+
+/* ---- sleeping house (on the platform, opening faces -x) ---- */
+const HOUSE={x0:5.2,x1:6.85,z0:1.35,z1:3.45,y:P.y,h:1.15};
+const hw=HOUSE.x1-HOUSE.x0,hd=HOUSE.z1-HOUSE.z0,hcx=(HOUSE.x0+HOUSE.x1)/2,hcz=(HOUSE.z0+HOUSE.z1)/2;
+addMesh(GEO.box,MAT.brick,[hcx,HOUSE.y+0.05,hcz],[hw,0.1,hd],null,habitat);           // floor
+addMesh(GEO.box,MAT.brick,[HOUSE.x1-0.05,HOUSE.y+HOUSE.h/2,hcz],[0.1,HOUSE.h,hd],null,habitat); // back
+addMesh(GEO.box,MAT.brick,[hcx,HOUSE.y+HOUSE.h/2,HOUSE.z0+0.05],[hw,HOUSE.h,0.1],null,habitat); // side z-
+addMesh(GEO.box,MAT.brick,[hcx,HOUSE.y+HOUSE.h/2,HOUSE.z1-0.05],[hw,HOUSE.h,0.1],null,habitat); // side z+
+addMesh(GEO.box,MAT.roof,[hcx,HOUSE.y+HOUSE.h,hcz],[hw+0.22,0.12,hd+0.22],null,habitat);      // roof
+addMesh(GEO.box,MAT.straw,[hcx,HOUSE.y+0.13,hcz],[hw-0.28,0.08,hd-0.28],null,habitat);        // bedding pad
+/* front lintel above the doorway */
+addMesh(GEO.box,MAT.brick,[HOUSE.x0+0.05,HOUSE.y+0.95,hcz],[0.1,0.4,hd],null,habitat);
+/* arch above the opening */
+const arch=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.055,6,12,Math.PI),MAT.brick);
+arch.position.set(HOUSE.x0+0.02,HOUSE.y+0.55,hcz); arch.rotation.y=Math.PI/2; arch.castShadow=true; habitat.add(arch);
+HAB.house=HOUSE;
+HAB.houseSlots=[{x:5.72,z:1.95,y:HOUSE.y},{x:6.32,z:2.85,y:HOUSE.y}];
+HAB.houseDoor={x:HOUSE.x0-0.42,z:hcz,y:HOUSE.y};
+
+/* ---- running wheel (exactly one occupant) ---- */
+const WHEEL={x:-6.0,y:1.12,z:0,r:0.95};
+const wheelStand=new THREE.Group(); habitat.add(wheelStand);
+addMesh(GEO.box,MAT.dark,[WHEEL.x,0.035,WHEEL.z-0.45],[1.0,0.07,1.0],null,wheelStand);
+addMesh(GEO.cyl,MAT.metal,[WHEEL.x,0.56,WHEEL.z-0.52],[0.08,1.12,0.08],null,wheelStand);
+addMesh(GEO.box,MAT.metal,[WHEEL.x,1.12,WHEEL.z-0.26],[0.1,0.1,0.58],null,wheelStand);
+const rotor=new THREE.Group(); rotor.position.set(WHEEL.x,WHEEL.y,WHEEL.z); habitat.add(rotor);
+addMesh(GEO.ring,MAT.mint,null,[WHEEL.r, WHEEL.r, WHEEL.r],null,rotor);
+addMesh(new THREE.TorusGeometry(WHEEL.r-0.02,0.028,5,26),MAT.bar,null,[1,1,1],null,rotor);
+for(let i=0;i<6;i++){const a=i/6*TAU;
+  addMesh(GEO.box,MAT.bar,[Math.cos(a)*(WHEEL.r/2),Math.sin(a)*(WHEEL.r/2),0],[WHEEL.r*0.94,0.045,0.03],[0,0,a],rotor);}
+addMesh(GEO.cyl,MAT.bar,null,[0.075,0.16,0.075],[Math.PI/2,0,0],rotor);
+addMesh(GEO.cyl,MAT.dark,null,[0.05,0.34,0.05],[Math.PI/2,0,0],rotor);
+addMesh(GEO.box,MAT.metal,[0,WHEEL.r*0.55,0],[0.16,0.09,0.05],[0,0,0.35],rotor); // little marker so spin reads
+const mountGroup=new THREE.Group();
+mountGroup.position.set(0,-WHEEL.r,0); mountGroup.rotation.y=Math.PI/2; rotor.add(mountGroup);
+HAB.wheel={...WHEEL,rotor,mountGroup,occupant:null,runs:0};
+HAB.wheelApproach={x:WHEEL.x,z:WHEEL.z+1.42};
+
+/* ---- food bowl with finite pellets ---- */
+const BOWL={x:-1.2,z:3.2,r:0.72};
+addMesh(new THREE.CylinderGeometry(BOWL.r,BOWL.r*0.72,0.26,16),MAT.brick,[BOWL.x,0.13,BOWL.z],null,null,habitat);
+addMesh(new THREE.CylinderGeometry(BOWL.r*0.86,BOWL.r*0.7,0.2,16),MAT.bowlIn,[BOWL.x,0.19,BOWL.z],null,null,habitat);
+addMesh(new THREE.TorusGeometry(BOWL.r,0.045,6,18),MAT.straw,[BOWL.x,0.26,BOWL.z],[1,1,1],[Math.PI/2,0,0],habitat);
+HAB.bowl=BOWL;
+HAB.pellets=new THREE.InstancedMesh(GEO.blob,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95,flatShading:true}),CFG.FOOD.max);
+
+HAB.pellets.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+HAB.pellets.castShadow=false;HAB.pellets.receiveShadow=true;HAB.pellets.frustumCulled=false;
+habitat.add(HAB.pellets);
+const pelletCols=[0xd9b06a,0xc79a63,0xe3c98d,0xb98d52];
+for(let i=0;i<CFG.FOOD.max;i++)HAB.pellets.setColorAt(i,_c1.setHex(pelletCols[i%pelletCols.length]).multiplyScalar(rr(0.85,1.12)));
+const pelletSlots=[];
+for(let i=0;i<CFG.FOOD.max;i++){const a=rnd()*TAU,rr2=Math.sqrt(rnd())*BOWL.r*0.68;
+  pelletSlots.push({x:BOWL.x+Math.cos(a)*rr2,z:BOWL.z+Math.sin(a)*rr2,y:0.20+rnd()*0.05,s:rr(0.055,0.085),r:rnd()*TAU});}
+HAB.pelletSlots=pelletSlots;
+
+/* ---- water bottle with a visible, finite level ---- */
+const BOTTLE={x:5.6,z:-3.4};
+addMesh(GEO.box,MAT.dark,[BOTTLE.x,0.03,BOTTLE.z],[0.7,0.06,0.7],null,habitat);
+addMesh(GEO.cyl,MAT.metal,[BOTTLE.x,0.45,BOTTLE.z],[0.055,0.9,0.055],null,habitat);
+addMesh(GEO.box,MAT.metal,[BOTTLE.x,0.86,BOTTLE.z+0.1],[0.1,0.07,0.32],null,habitat);
+const bottleBody=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.21,0.56,14),
+  new THREE.MeshPhysicalMaterial({color:0xcfe8ff,roughness:.14,metalness:0,transparent:true,opacity:.34,side:THREE.DoubleSide,depthWrite:false}));
+bottleBody.position.set(BOTTLE.x,1.2,BOTTLE.z); habitat.add(bottleBody);
+addMesh(GEO.cyl,MAT.brick,[BOTTLE.x,1.5,BOTTLE.z],[0.13,0.06,0.13],null,habitat);
+const waterMat=new THREE.MeshStandardMaterial({color:0x59a5f5,roughness:.15,transparent:true,opacity:.86});
+const waterMesh=new THREE.Mesh(GEO.cyl,waterMat); waterMesh.position.set(BOTTLE.x,0,BOTTLE.z); habitat.add(waterMesh);
+addMesh(GEO.cyl,MAT.metal,[BOTTLE.x,0.84,BOTTLE.z+0.16],[0.045,0.16,0.045],[0.55,0,0],habitat);
+const nozzle=new THREE.Mesh(GEO.cyl,MAT.metal); nozzle.position.set(BOTTLE.x,0.74,BOTTLE.z+0.24);
+nozzle.scale.set(0.035,0.1,0.035); habitat.add(nozzle);
+HAB.bottle={...BOTTLE,waterMesh,waterMat,nozzle,top:1.46,bottom:0.94};
+/* several standing spots so a crowd of hamsters can drink at the same time */
+HAB.drinkSpots=[
+  {x:BOTTLE.x,z:BOTTLE.z+0.92},
+  {x:BOTTLE.x-0.62,z:BOTTLE.z+0.78},
+  {x:BOTTLE.x+0.62,z:BOTTLE.z+0.78},
+  {x:BOTTLE.x-0.30,z:BOTTLE.z+1.02},
+  {x:BOTTLE.x+0.30,z:BOTTLE.z+1.02},
+];
+HAB.drinkSpot=HAB.drinkSpots[0];
+HAB.nozzleTip={x:BOTTLE.x,y:0.70,z:BOTTLE.z+0.26};
+
+/* ---- tunnel (walk-through shelter) ---- */
+const TUN={x0:-2.7,x1:0.3,z:-3.35,r:0.5};
+const tunGeo=new THREE.CylinderGeometry(TUN.r,TUN.r,TUN.x1-TUN.x0,14,1,true,0,Math.PI);
+tunGeo.rotateZ(Math.PI/2);
+const tunnel=new THREE.Mesh(tunGeo,new THREE.MeshStandardMaterial({color:0xe8945a,roughness:.8,flatShading:true,side:THREE.DoubleSide}));
+tunnel.position.set((TUN.x0+TUN.x1)/2,TUN.r*0.86,TUN.z); tunnel.castShadow=true; habitat.add(tunnel);
+for(const x of [TUN.x0,TUN.x1]){
+  const rib=new THREE.Mesh(new THREE.CylinderGeometry(TUN.r+0.03,TUN.r+0.03,0.09,14,1,true,0,Math.PI),MAT.strawDark);
+  rib.geometry.rotateZ(Math.PI/2); rib.position.set(x,TUN.r*0.86,TUN.z); rib.castShadow=true; habitat.add(rib);
+  addMesh(GEO.box,MAT.woodD,[x,0.06,TUN.z],[0.16,0.12,TUN.r*2.2],null,habitat);
+}
+HAB.tunnel=TUN;
+HAB.tunnelSlots=[{x:-1.9,z:TUN.z,y:0.05},{x:-0.5,z:TUN.z,y:0.05}];
+
+/* ---- chew toy ---- */
+const CHEW={x:-4.6,z:-2.4};
+addMesh(GEO.torusR,MAT.wood,[CHEW.x,0.2,CHEW.z],[0.26,0.26,0.26],[0,0,Math.PI/2],habitat);
+addMesh(GEO.box,MAT.woodD,[CHEW.x+0.34,0.09,CHEW.z],[0.3,0.18,0.22],[0,0.4,0],habitat);
+addMesh(GEO.box,MAT.woodD,[CHEW.x-0.3,0.07,CHEW.z+0.18],[0.22,0.14,0.2],[0.2,0,0],habitat);
+HAB.chew=CHEW;
+
+/* ---- straw nest on the platform (birth site + pup naps) ---- */
+const NEST={x:3.2,z:3.5,y:P.y};
+addMesh(new THREE.TorusGeometry(0.5,0.11,6,16),MAT.straw,[NEST.x,NEST.y+0.08,NEST.z],[1,1,0.75],[Math.PI/2,0,0],habitat);
+addMesh(new THREE.TorusGeometry(0.36,0.1,6,14),MAT.strawDark,[NEST.x,NEST.y+0.09,NEST.z],[1,1,0.7],[Math.PI/2,0,0],habitat);
+for(let i=0;i<14;i++){const a=rnd()*TAU;addMesh(GEO.box,MAT.strawDark,[NEST.x+Math.cos(a)*rr(0.1,0.46),NEST.y+0.14,NEST.z+Math.sin(a)*rr(0.1,0.34)],[rr(.05,.09),.02,.02],[0,rnd()*TAU,0],habitat);}
+HAB.nest=NEST;
+HAB.nestSlots=[{x:3.0,z:3.35,y:P.y},{x:3.45,z:3.7,y:P.y}];
+
+/* ---- safe alternative resting places (used when the house is full) ---- */
+HAB.restSpots=[
+  {x:-3.2,z:1.2},{x:1.1,z:-1.4},{x:6.9,z:-2.6},{x:-6.6,z:3.5},{x:0.2,z:4.3},{x:-5.6,z:-0.6}
+];
+for(const s of HAB.restSpots){
+  addMesh(new THREE.TorusGeometry(0.34,0.075,5,12),MAT.strawDark,[s.x,0.045,s.z],[1,1,0.62],[Math.PI/2,0,0],habitat);
+  addMesh(GEO.cyl,MAT.straw,[s.x,0.02,s.z],[0.28,0.04,0.24],null,habitat);
+}
+
+/* ---- 180+ bedding pieces, instanced, varied placement / rotation / scale / colour ---- */
+const BED_N=200;
+const bedGeo=GEO.chip;
+const bedMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.95,flatShading:true});
+const bedding=new THREE.InstancedMesh(bedGeo,bedMat,BED_N);
+bedding.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+bedding.receiveShadow=true; bedding.frustumCulled=false;
+habitat.add(bedding);
+const bedPalette=[0xc9a468,0xd8b87a,0xb9905a,0xe0c48d,0xa9803f,0xd2a86a,0xc19a5e,0xead4a2];
+(function seedBedding(){
+  let n=0,guard=0;
+  while(n<BED_N&&guard++<6000){
+    let x,z,y;
+    if(chance(0.22)){ // some on the platform
+      x=rr(P.x0+0.25,P.x1-0.25);z=rr(P.z0+0.25,P.z1-0.25);y=P.y+0.015;
+      if(x>HOUSE.x0-0.2&&x<HOUSE.x1+0.2&&z>HOUSE.z0-0.2&&z<HOUSE.z1+0.2) continue;
+    }else{ x=rr(C.x0+0.4,C.x1-0.4);z=rr(C.z0+0.4,C.z1-0.4);y=0.012;
+      if(Math.hypot(x-CHEW.x,z-CHEW.z)<0.4) continue;
+      if(Math.hypot(x-NEST.x,z-NEST.z)<0.5) continue;
+      if(Math.hypot(x-BOWL.x,z-BOWL.z)<BOWL.r+0.15) continue;
+      if(Math.abs(x-ENT.x)<0.9&&z<C.z0+0.5) continue;
+    }
+    /* flat paper/wood shavings, not chunky cubes */
+    const s=rr(0.055,0.135);
+    _e1.set(chance(0.3)?rr(-0.3,0.3):0,rnd()*TAU,chance(0.3)?rr(-0.3,0.3):0);
+    _q1.setFromEuler(_e1);
+    _m1.compose(_v1.set(x,y,z),_q1,_v2.set(s*rr(0.75,1.7),s*rr(0.25,0.5),s*rr(0.75,1.7)));
+    bedding.setMatrixAt(n,_m1);
+    bedding.setColorAt(n,_c1.setHex(bedPalette[ri(0,bedPalette.length-1)]).multiplyScalar(rr(.88,1.1)));
+    n++;
+  }
+  for(;n<BED_N;n++){_m1.makeTranslation(0,-9,0);bedding.setMatrixAt(n,_m1);bedding.setColorAt(n,_c1.setHex(0xffffff));}
+  bedding.instanceMatrix.needsUpdate=true; if(bedding.instanceColor)bedding.instanceColor.needsUpdate=true;
+})();
+
+/* ---- selection ring (single shared object, moved to the selected hamster) ---- */
+const selRing=new THREE.Mesh(GEO.ring,new THREE.MeshBasicMaterial({color:0xffd08a,transparent:true,opacity:.9,depthWrite:false}));
+selRing.rotation.x=Math.PI/2; selRing.scale.set(0.42,0.42,1); selRing.visible=false; scene.add(selRing);
+
+/* --------------------------------------------------------- 5. NAV GRID (A*) ------*/
+/* A uniform 2D grid over the whole habitat + the apron outside the entrance.
+   Each cell stores: blocked (static furniture) and height (from heightAt()).
+   Stepping between two cells is only legal when |dh| <= MAX_STEP_H, which is what
+   forces every hamster to walk up the ramp instead of climbing onto the platform. */
+const G=CFG.GRID, CELL=G.cell;
+const NX=Math.round((C.x1-C.x0)/CELL);
+const NZ=Math.ceil((C.z1-G.zMin)/CELL);
+const NAV={
+  nx:NX,nz:NZ,cell:CELL,x0:C.x0,z0:G.zMin,
+  blocked:new Uint8Array(NX*NZ),
+  height:new Float32Array(NX*NZ),
+  inside:new Uint8Array(NX*NZ),     // 1 = within the cage walls
+  walkH:new Float32Array(NX*NZ),    // walkable height (cells above the cage top are not)
+};
+function cellIndex(i,j){return j*NX+i;}
+function cellCenterX(i){return NAV.x0+(i+0.5)*CELL;}
+function cellCenterZ(j){return NAV.z0+(j+0.5)*CELL;}
+function worldToCell(x,z){
+  return [clamp(Math.floor((x-NAV.x0)/CELL),0,NX-1), clamp(Math.floor((z-NAV.z0)/CELL),0,NZ-1)];
+}
+function blockRect(x0,z0,x1,z1){
+  const i0=Math.max(0,Math.floor((x0-NAV.x0)/CELL)-1),i1=Math.min(NX-1,Math.floor((x1-NAV.x0)/CELL)+1);
+  const j0=Math.max(0,Math.floor((z0-NAV.z0)/CELL)-1),j1=Math.min(NZ-1,Math.floor((z1-NAV.z0)/CELL)+1);
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    if(cellCenterX(i)>x0&&cellCenterX(i)<x1&&cellCenterZ(j)>z0&&cellCenterZ(j)<z1) NAV.blocked[cellIndex(i,j)]=1;
+  }
+}
+function blockCircle(cx,cz,r){
+  const i0=Math.max(0,Math.floor((cx-r-NAV.x0)/CELL)),i1=Math.min(NX-1,Math.floor((cx+r-NAV.x0)/CELL));
+  const j0=Math.max(0,Math.floor((cz-r-NAV.z0)/CELL)),j1=Math.min(NZ-1,Math.floor((cz+r-NAV.z0)/CELL));
+  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+    if(Math.hypot(cellCenterX(i)-cx,cellCenterZ(j)-cz)<r) NAV.blocked[cellIndex(i,j)]=1;
+  }
+}
+(function buildNav(){
+  for(let j=0;j<NZ;j++)for(let i=0;i<NX;i++){
+    const k=cellIndex(i,j),x=cellCenterX(i),z=cellCenterZ(j);
+    NAV.height[k]=heightAt(x,z);
+    NAV.inside[k]=(x>C.x0+0.3&&x<C.x1-0.3&&z>C.z0+0.3&&z<C.z1-0.3)?1:0;
+  }
+  blockRect(HOUSE.x0-0.1,HOUSE.z0-0.1,HOUSE.x1+0.1,HOUSE.z1+0.1);   // sleeping house
+  blockCircle(WHEEL.x,WHEEL.z,0.72);                              // wheel footprint
+  blockCircle(WHEEL.x,WHEEL.z-0.5,0.42);                          // wheel stand base
+  blockCircle(BOWL.x,BOWL.z,BOWL.r*0.92);                         // food bowl
+  blockCircle(BOTTLE.x,BOTTLE.z,0.34);                            // bottle post
+  blockCircle(CHEW.x,CHEW.z,0.3); blockCircle(CHEW.x+0.34,CHEW.z,0.2); // chew toy
+  blockCircle(C.x0+0.02,C.z0-0.02,0.0);                           // (no-op, keeps intent explicit)
+  // gate posts of the entrance stay walkable so rescues can walk in
+})();
+/* is a world position standable (continuous test used by movement)? */
+function walkableAt(x,z,curH){
+  const m=CFG.MOVE.radius;
+  if(x<C.x0+m||x>C.x1-m||z<G.zMin+0.25||z>C.z1-m) return false;
+  const h=heightAt(x,z);
+  if(Math.abs(h-curH)>CFG.MAX_STEP_H) return false;
+  const [i,j]=worldToCell(x,z);
+  return !NAV.blocked[cellIndex(i,j)];
+}
+/* is this cell reachable from a cell at height curH? */
+function stepOK(a,b,curH){
+  if(NAV.blocked[b]) return false;
+  if(Math.abs(NAV.height[b]-curH)>CFG.MAX_STEP_H) return false;
+  if(NAV.height[b]>CFG.PLATFORM.y+0.6) return false;
+  return true;
+}
+function nearestWalkableCell(x,z){
+  let [i,j]=worldToCell(x,z);
+  if(!NAV.blocked[cellIndex(i,j)]) return [i,j];
+  for(let ring=1;ring<=8;ring++){
+    for(let dj=-ring;dj<=ring;dj++)for(let di=-ring;di<=ring;di++){
+      if(Math.max(Math.abs(di),Math.abs(dj))!==ring) continue;
+      const ni=i+di,nj=j+dj;
+      if(ni<0||nj<0||ni>=NX||nj>=NZ) continue;
+      if(!NAV.blocked[cellIndex(ni,nj)]) return [ni,nj];
+    }
+  }
+  return [i,j];
+}
+/* --- binary heap for A* --- */
+const heapC=[],heapF=[];
+function heapPush(idx,f){
+  let n=heapC.length; heapC.push(idx); heapF.push(f);
+  while(n>0){const p=(n-1)>>1; if(heapF[p]<=heapF[n])break;
+    const tc=heapC[p],tf=heapF[p];heapC[p]=heapC[n];heapF[p]=heapF[n];heapC[n]=tc;heapF[n]=tf;n=p;}
+}
+function heapPop(){
+  const top=heapC[0]; const lc=heapC.pop(),lf=heapF.pop();
+  if(heapC.length){
+    heapC[0]=lc;heapF[0]=lf;let n=0;
+    for(;;){const l=n*2+1,r=l+1;let s=n;
+      if(l<heapC.length&&heapF[l]<heapF[s])s=l;
+      if(r<heapC.length&&heapF[r]<heapF[s])s=r;
+      if(s===n)break;
+      const tc=heapC[s],tf=heapF[s];heapC[s]=heapC[n];heapF[s]=heapF[n];heapC[n]=tc;heapF[n]=tf;n=s;}
+  }
+  return top;
+}
+const gScore=new Float32Array(NX*NZ),cameFrom=new Int32Array(NX*NZ),visitMark=new Int32Array(NX*NZ);
+let pathStamp=0;
+const NB=[[1,0,1],[-1,0,1],[0,1,1],[0,-1,1],[1,1,1.414],[1,-1,1.414],[-1,1,1.414],[-1,-1,1.414]];
+
+/* returns a smoothed list of THREE.Vector3 waypoints (caller owns them) */
+function findPath(sx,sz,tx,tz,curH,requireInside){
+  const out=[];
+  let [si,sj]=worldToCell(sx,sz);
+  if(NAV.blocked[cellIndex(si,sj)]){const c=nearestWalkableCell(sx,sz);si=c[0];sj=c[1];}
+  let [ti,tj]=worldToCell(tx,tz);
+  if(NAV.blocked[cellIndex(ti,tj)]||heightAt(tx,tz)>curH+CFG.MAX_STEP_H){
+    // approach blocked -> aim for the closest standable cell near the target
+    let best=null,bd=1e9;
+    const [ai,aj]=worldToCell(tx,tz);
+    for(let dj=-4;dj<=4;dj++)for(let di=-4;di<=4;di++){
+      const ni=ai+di,nj=aj+dj; if(ni<0||nj<0||ni>=NX||nj>=NZ)continue;
+      const k=cellIndex(ni,nj); if(NAV.blocked[k])continue;
+      if(requireInside&&!NAV.inside[k])continue;
+      const d=Math.hypot(cellCenterX(ni)-tx,cellCenterZ(nj)-tz);
+      if(d<bd){bd=d;best=[ni,nj];}
+    }
+    if(!best) return out;
+    ti=best[0];tj=best[1];
+  }
+  const stamp=++pathStamp;
+  const start=cellIndex(si,sj),goal=cellIndex(ti,tj);
+  gScore[start]=0;cameFrom[start]=-1;visitMark[start]=stamp;
+  heapC.length=0;heapF.length=0;
+  const hf=(i,j)=>{const dx=Math.abs(i-ti),dz=Math.abs(j-tj);
+    return (dx+dz)+(1.4142-2)*Math.min(dx,dz);};
+  heapPush(start,hf(si,sj));
+  let found=false,iterations=0;
+  while(heapC.length&&iterations++<4000){
+    const cur=heapPop();
+    if(visitMark[cur]!==stamp||gScore[cur]===Infinity) continue;
+    if(cur===goal){found=true;break;}
+    const ci=cur%NX, cj=(cur/NX)|0, ch=NAV.height[cur];
+    for(const [di,dj,base] of NB){
+      const ni=ci+di,nj=cj+dj;
+      if(ni<0||nj<0||ni>=NX||nj>=NZ)continue;
+      const nk=cellIndex(ni,nj);
+      if(NAV.blocked[nk])continue;
+      const dh=Math.abs(NAV.height[nk]-ch);
+      if(dh>CFG.MAX_STEP_H)continue;              // cannot step up/down too far
+      if(di&&dj){                                   // no corner cutting through walls
+        if(NAV.blocked[cellIndex(ci+di,cj)]||NAV.blocked[cellIndex(ci,cj+dj)])continue;
+      }
+      if(requireInside&&!NAV.inside[nk])continue;
+      const cost=base*(1+dh*3.0);
+      const ng=gScore[cur]+cost;
+      if(visitMark[nk]!==stamp||ng<gScore[nk]){
+        visitMark[nk]=stamp;gScore[nk]=ng;cameFrom[nk]=cur;
+        heapPush(nk,ng+hf(ni,nj)*1.06);
+      }
+    }
+  }
+  if(!found) return out;
+  // rebuild
+  const cells=[];
+  let cur=goal,safety=0;
+  while(cur!==-1&&safety++<3000){cells.push(cur);if(cur===start)break;cur=cameFrom[cur];}
+  cells.reverse();
+  if(!cells.length)return out;
+  // string-pull: drop waypoints that are in clear line of sight of the previous kept one
+  const pts=cells.map(k=>new THREE.Vector3(cellCenterX(k%NX),NAV.height[k],cellCenterZ((k/NX)|0)));
+  pts[pts.length-1].set(tx,heightAt(tx,tz),tz);
+  const keep=[pts[0]];
+  for(let i=1;i<pts.length-1;i++){
+    const a=keep[keep.length-1],b=pts[i];
+    if(!lineClear(a.x,a.z,a.y,b.x,b.z,b.y)) keep.push(b);
+  }
+  keep.push(pts[pts.length-1]);
+  return keep.slice(1);
+}
+function lineClear(x0,z0,y0,x1,z1,y1){
+  const d=Math.hypot(x1-x0,z1-z0), steps=Math.max(2,Math.ceil(d/(CELL*0.75)));
+  for(let s=1;s<steps;s++){
+    const t=s/steps,x=lerp(x0,x1,t),z=lerp(z0,z1,t),y=lerp(y0,y1,t);
+    const h=heightAt(x,z);
+    if(Math.abs(h-y)>CFG.MAX_STEP_H) return false;
+    const [i,j]=worldToCell(x,z);
+    if(NAV.blocked[cellIndex(i,j)])return false;
+  }
+  return true;
+}
+function randomFloorPoint(insideOnly){
+  for(let t=0;t<26;t++){
+    let x,z;
+    if(insideOnly!==false){x=rr(C.x0+0.9,C.x1-0.9);z=rr(C.z0+0.9,C.z1-0.9);}
+    else{x=rr(C.x0+0.9,C.x1-0.9);z=rr(C.z0+0.9,C.z1-0.9);}
+    if(!walkableAt(x,z,heightAt(x,z)))continue;
+    return {x,z,y:heightAt(x,z)};
+  }
+  return {x:0,z:0,y:0};
+}
+
+/* ---------------------------------------------------------- 6. PARTICLES ---------*/
+/* One InstancedMesh for every transient effect: crumbs, droplets, sleep motes,
+   wheel dust, dust puffs on death. One draw call, no per-frame allocation. */
+const PMAX=320;
+const PAR={};
+PAR.mesh=new THREE.InstancedMesh(GEO.tetra,new THREE.MeshStandardMaterial({color:0xffffff,roughness:.9,flatShading:true}),PMAX);
+PAR.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+PAR.mesh.frustumCulled=false;PAR.mesh.castShadow=false;PAR.mesh.count=0;
+scene.add(PAR.mesh);
+PAR.px=new Float32Array(PMAX);PAR.py=new Float32Array(PMAX);PAR.pz=new Float32Array(PMAX);
+PAR.vx=new Float32Array(PMAX);PAR.vy=new Float32Array(PMAX);PAR.vz=new Float32Array(PMAX);
+PAR.life=new Float32Array(PMAX);PAR.max=new Float32Array(PMAX);PAR.size=new Float32Array(PMAX);
+PAR.rot=new Float32Array(PMAX);PAR.grav=new Float32Array(PMAX);PAR.floor=new Float32Array(PMAX);
+PAR.n=0;
+const PC={crumb:0xc79a63,drop:0x7ec4f5,sleep:0xd8e6ff,dust:0xd9c7a4};
+function spawnP(n,x,y,z,vx,vy,vz,size,life,color,grav,floorY){
+  for(let k=0;k<n;k++){
+    if(PAR.n>=PMAX)return;
+    const i=PAR.n++;
+    PAR.px[i]=x;PAR.py[i]=y;PAR.pz[i]=z;
+    PAR.vx[i]=vx;PAR.vy[i]=vy;PAR.vz[i]=vz;
+    PAR.size[i]=size*rr(0.75,1.25);PAR.life[i]=life*rr(0.8,1.2);PAR.max[i]=PAR.life[i];
+    PAR.rot[i]=rnd()*TAU;PAR.grav[i]=grav;PAR.floor[i]=floorY;
+    PAR.mesh.setColorAt(i,_c1.setHex(color).multiplyScalar(rr(0.85,1.15)));
+  }
+  if(PAR.mesh.instanceColor)PAR.mesh.instanceColor.needsUpdate=true;
+}
+function updateParticles(dt){
+  let i=0;
+  while(i<PAR.n){
+    PAR.life[i]-=dt;
+    if(PAR.life[i]<=0){
+      const j=--PAR.n;
+      PAR.px[i]=PAR.px[j];PAR.py[i]=PAR.py[j];PAR.pz[i]=PAR.pz[j];
+      PAR.vx[i]=PAR.vx[j];PAR.vy[i]=PAR.vy[j];PAR.vz[i]=PAR.vz[j];
+      PAR.life[i]=PAR.life[j];PAR.max[i]=PAR.max[j];PAR.size[i]=PAR.size[j];
+      PAR.rot[i]=PAR.rot[j];PAR.grav[i]=PAR.grav[j];PAR.floor[i]=PAR.floor[j];
+      PAR.mesh.getColorAt(j,_c1);PAR.mesh.setColorAt(i,_c1);
+      continue;
+    }
+    PAR.vy[i]-=PAR.grav[i]*dt;
+    PAR.px[i]+=PAR.vx[i]*dt;PAR.py[i]+=PAR.vy[i]*dt;PAR.pz[i]+=PAR.vz[i]*dt;
+    PAR.rot[i]+=dt*4;
+    if(PAR.py[i]<PAR.floor[i]&&PAR.vy[i]<0){PAR.py[i]=PAR.floor[i];PAR.vy[i]*=-0.25;PAR.vx[i]*=0.6;PAR.vz[i]*=0.6;}
+    i++;
+  }
+  for(let k=0;k<PAR.n;k++){
+    const f=PAR.life[k]/PAR.max[k];
+    _v1.set(PAR.px[k],PAR.py[k],PAR.pz[k]);
+    _e1.set(PAR.rot[k],PAR.rot[k]*1.3,0);_q1.setFromEuler(_e1);
+    _v2.setScalar(PAR.size[k]*(0.35+f*0.9));
+    _m1.compose(_v1,_q1,_v2);
+    PAR.mesh.setMatrixAt(k,_m1);
+  }
+  PAR.mesh.count=PAR.n;
+  PAR.mesh.instanceMatrix.needsUpdate=true;
+}
+const fxCrumbs=(x,y,z)=>spawnP(3,x,y,z,rr(-.25,.25),rr(.3,.9),rr(-.25,.25),0.035,0.85,PC.crumb,3.4,heightAt(x,z));
+const fxDrops=(x,y,z)=>spawnP(1,x,y,z,rr(-.1,.1),rr(-.2,-.6),rr(-.1,.1),0.032,0.5,PC.drop,4.5,y-0.4);
+const fxSleep=(x,y,z)=>spawnP(1,x,y,z,rr(-.12,.12),rr(.25,.5),rr(-.12,.12),0.045,2.1,PC.sleep,-0.25,y-0.6);
+const fxDust=(x,y,z)=>spawnP(2,x,y,z,rr(-.35,.35),rr(.1,.5),rr(-.35,.35),0.04,0.9,PC.dust,0.6,Math.max(0,heightAt(x,z)));
+
+/* ----------------------------------------------------------- 7. HAMSTERS --------*/
+const agents=[];                 // living agents
+const corpses=[];                // dying agents, removed after their fade-out
+let nextAgentId=1;
+
+const ST={IDLE:'idle',WANDER:'wandering',EXPLORE:'exploring',
+  SEEK_FOOD:'seeking food',EAT:'eating',
+  SEEK_WATER:'seeking water',DRINK:'drinking',
+  SEEK_WHEEL:'approaching wheel',ENTER_WHEEL:'entering wheel',RUN_WHEEL:'running wheel',EXIT_WHEEL:'leaving wheel',
+  SEEK_SLEEP:'seeking a bed',ENTER_SLEEP:'entering bed',SLEEP:'sleeping',
+  SEEK_MATE:'seeking a mate',COURT:'courtship',GREET:'socialising',
+  FOLLOW_MUM:'following mother',NURSE:'nursing',
+  ENTERING:'entering habitat',SICK:'resting',DEAD:'dead'};
+
+const PALETTES=[
+  {name:'golden', body:0xd9a05b,belly:0xf4d9ab,ear:0xe2a0a0,nose:0xcf7f7f},
+  {name:'cream',  body:0xeadfcb,belly:0xfdf6ea,ear:0xe7b6b0,nose:0xd28e8a},
+  {name:'grey',   body:0x9aa2a9,belly:0xd4d9de,ear:0xcf9d9d,nose:0xb87d7d},
+  {name:'chocolate',body:0x8b5b3d,belly:0xc99a74,ear:0xc98f8a,nose:0xa86a66},
+  {name:'roan',  body:0xb8a48c,belly:0xeee1c8,ear:0xd5a0a0,nose:0xc08484},
+  {name:'silver', body:0xc6ccd3,belly:0xf0f3f6,ear:0xd8a5a8,nose:0xbf8181},
+];
+const NAM_A=['Nu','Mo','Pi','Zu','Ba','Ke','Lu','Ta','Fi','Ru','Se','Oli','Clo','Ver','Wren','Ash','Bram','Dax','Elsie','Faye','Pip','Nib','Moch','Suki','Tofu','Zig','Rolo','Mimi','Kiko','Biscuit'];
+const NAM_B=['nut','ski','bbles','nny','pper','lou','ffy','go','zzie','sty','mo','ra','ver','da','kle','by','bo','sie','mia','tu'];
+const usedNames=new Set();
+function makeName(){
+  for(let t=0;t<200;t++){
+    const n=pick(NAM_A)+pick(NAM_B);
+    if(!usedNames.has(n)){usedNames.add(n);return n;}
+  }
+  return 'H'+nextAgentId;
+}
+function makeTraits(mother,father,palIdx){
+  // inherit a trait from a parent with mutation, or roll a fresh one
+  const mix=(g,d)=>(g==null||!Number.isFinite(g))?rr(d[0],d[1]):rr(clamp(g*d[2],0.55,1.6),clamp(g*d[3],0.55,1.6));
+  const mp=mother&&mother.t?mother.t:null, fp=father&&father.t?father.t:null;
+  const spParent=(chance(0.5)?fp:mp)||mp||fp;          // speed may come from either parent
+  const t={
+    girth:  mix(mp?mp.girth:null,[0.86,1.16,0.94,1.06]),
+    length: mix(mp?mp.length:null,[0.90,1.14,0.94,1.06]),
+    ear:    mix(mp?mp.ear:null,   [0.85,1.18,0.90,1.10]),
+    tail:   mix(mp?mp.tail:null,  [0.60,1.30,0.70,1.25]),
+    leg:    mix(mp?mp.leg:null,   [0.90,1.12,0.93,1.07]),
+    speed:  mix(spParent?spParent.speed:null,[0.90,1.12,0.93,1.07]),
+    bold:   mix(mp?mp.bold:null,   [0.25,0.95,0.85,1.15]),
+    social: mix(mp?mp.social:null, [0.30,0.90,0.85,1.15]),
+    pal: 0,
+    tint: rr(-0.05,0.05),
+  };
+  if(palIdx==null){
+    t.pal = chance(0.55) ? (mother&&mother.t?mother.t.pal:(father&&father.t?father.t.pal:ri(0,PALETTES.length-1)))
+                         : (father&&father.t?father.t.pal:(mother&&mother.t?mother.t.pal:ri(0,PALETTES.length-1)));
+  }else t.pal=palIdx;
+  for(const k in t){ if(typeof t[k]!=='number'||!Number.isFinite(t[k]))t[k]=1; }
+  return t;
+}
+function buildModel(t,ageFrac){
+  const P0=PALETTES[t.pal];
+  const grey=clamp((ageFrac-0.62)/0.38,0,1)*0.55;      // seniors visibly fade toward grey
+  _c1.setHex(P0.body); _c2.setHex(0x8d8f92);
+  const bodyCol=_c1.clone().lerp(_c2,grey).offsetHSL(0,0,t.tint*0.6);
+  const mats={
+    body:new THREE.MeshStandardMaterial({color:bodyCol,roughness:.86,flatShading:true}),
+    belly:new THREE.MeshStandardMaterial({color:new THREE.Color(P0.belly).lerp(_c2,grey*0.4),roughness:.9,flatShading:true}),
+    ear:new THREE.MeshStandardMaterial({color:P0.ear,roughness:.85,flatShading:true,side:THREE.DoubleSide}),
+    eye:new THREE.MeshStandardMaterial({color:0x131519,roughness:.22,flatShading:true}),
+    nose:new THREE.MeshStandardMaterial({color:P0.nose,roughness:.55,flatShading:true}),
+  };
+  const root=new THREE.Group(), bob=new THREE.Group();
+  root.add(bob);
+  const sx=t.girth,sy=t.girth*0.9,sz=t.length;
+  const body=new THREE.Mesh(GEO.body,mats.body);
+  body.scale.set(0.27*sx,0.23*sy,0.33*sz); body.position.set(0,0.2,0); body.castShadow=true; bob.add(body);
+  const belly=new THREE.Mesh(GEO.body,mats.belly);
+  belly.scale.set(0.205*sx,0.175*sy,0.25*sz); belly.position.set(0,0.165,0.05*sz); bob.add(belly);
+  const headG=new THREE.Group(); headG.position.set(0,0.235,0.27*sz); bob.add(headG);
+  const head=new THREE.Mesh(GEO.body,mats.body);
+  head.scale.set(0.185*sx,0.17*sy,0.18*sz); head.castShadow=true; headG.add(head);
+  const snout=new THREE.Mesh(GEO.body,mats.body);
+  snout.scale.set(0.105*sx,0.09*sy,0.115*sz); snout.position.set(0,-0.05,0.145*sz); headG.add(snout);
+  for(const s of [-1,1]){
+    const ch=new THREE.Mesh(GEO.blob,mats.body);
+    ch.scale.setScalar(0.085); ch.position.set(s*0.125*sx,-0.035,0.085*sz); headG.add(ch);
+  }
+  const nose=new THREE.Mesh(GEO.blob,mats.nose);
+  nose.scale.setScalar(0.03); nose.position.set(0,-0.035,0.245*sz); headG.add(nose);
+  for(const s of [-1,1]){
+    const e=new THREE.Mesh(GEO.blob,mats.eye);
+    e.scale.set(0.031,0.036,0.03); e.position.set(s*0.108*sx,0.028,0.108*sz); headG.add(e);
+  }
+  const ears=[];
+  for(const s of [-1,1]){
+    const ear=new THREE.Mesh(GEO.ear,mats.ear);
+    ear.scale.setScalar(0.075*t.ear); ear.position.set(s*0.1*sx,0.145*sy,-0.005);
+    ear.rotation.set(-0.25,s*1.32,s*0.4); headG.add(ear); ears.push(ear);
+  }
+  const legs=[],legDefs=[[-1,1],[1,1],[-1,-1],[1,-1]];
+  for(const [s,z] of legDefs){
+    const l=new THREE.Mesh(GEO.blob,mats.body);
+    l.scale.set(0.06,0.055*t.leg,0.078);
+    l.position.set(s*0.155*sx,0.072,z*0.185*sz);
+    l.castShadow=true; bob.add(l); legs.push(l);
+  }
+  const tail=new THREE.Mesh(GEO.blob,mats.nose);
+  tail.scale.setScalar(0.04*t.tail); tail.position.set(0,0.2,-0.33*sz); bob.add(tail);
+  return {root,bob,body,belly,headG,legs,ears,tail,mats,bodyMesh:body};
+}
+
+/* sleep places ------------------------------------------------------------- */
+const SLOTS=[];
+HAB.houseSlots.forEach((s,i)=>SLOTS.push({id:'house'+i,kind:'house',x:s.x,y:s.y,z:s.z,occ:null,
+  door:{x:HAB.houseDoor.x,y:HAB.houseDoor.y,z:HAB.houseDoor.z}}));
+HAB.nestSlots.forEach((s,i)=>SLOTS.push({id:'nest'+i,kind:'nest',x:s.x,y:s.y,z:s.z,occ:null,door:null}));
+HAB.restSpots.forEach((s,i)=>SLOTS.push({id:'rest'+i,kind:'rest',x:s.x,y:0.05,z:s.z,occ:null,door:null}));
+HAB.tunnelSlots.forEach((s,i)=>SLOTS.push({id:'tunnel'+i,kind:'tunnel',x:s.x,y:s.y,z:s.z,occ:null,door:null}));
+const SLOT_BY_ID={}; SLOTS.forEach(s=>SLOT_BY_ID[s.id]=s);
+const HOUSE_CAP=2;
+
+function slotFree(s){return !s.occ||!s.occ.alive||s.occ.dead;}
+function claimSlot(a,s){s.occ=a;a.slot=s;}
+function releaseSlot(a){if(a.slot){if(a.slot.occ===a)a.slot.occ=null;a.slot=null;}}
+
+/* ============================================================== Hamster ======= */
+class Hamster{
+  constructor(opts){
+    this.id=nextAgentId++;
+    this.name=opts.name||makeName();
+    this.sex=opts.sex;
+    this.age=opts.age||0;
+    this.lifespan=opts.lifespan||rr(CFG.LIFESPAN[0],CFG.LIFESPAN[1]);
+    this.t=opts.traits||makeTraits(null,null);
+    this.motherId=opts.motherId??null;
+    this.fatherId=opts.fatherId??null;
+    this.generation=opts.generation??0;
+    this.arrivedVia=opts.arrivedVia||null;
+    this.tintRef=0;
+
+    this.hunger=opts.hunger??rr(0.1,0.35);
+    this.thirst=opts.thirst??rr(0.1,0.35);
+    this.energy=opts.energy??rr(0.6,0.95);
+    this.social=rr(0,0.4);
+    this.curious=rr(0.2,0.6);
+    this.health=1;
+
+    this.state=ST.IDLE; this.stateTime=0; this.thinkTimer=rr(0,0.5);
+    this.alive=true; this.dead=false; this.deathTimer=0; this.cause='';
+    this.countsAsLiving=true; this.pups=0;
+    this.mother=opts.mother||null;
+    this.pregnant=false; this.gestation=0; this.plannedLitter=0; this.lastMateId=null;
+    this.femaleCd=0; this.maleCd=0; this.recovery=0; this.mate=null; this.partner=null;
+    this.courtDur=rr(CFG.COURT_TIME[0],CFG.COURT_TIME[1]); this.courtAnim=0;
+    this.mateTarget=null; this.socialTarget=null; this.pendingSlot=null;
+    this.wheelSpeed=0; this.afterAction=null;
+
+    this.vel=new THREE.Vector3(); this.heading=rr(0,TAU);
+    this.pos=new THREE.Vector3(opts.x||0,heightAt(opts.x||0,opts.z||0),opts.z||0);
+    this.gaitPhase=rnd()*TAU; this.gaitMix=0; this.gaitTarget=0;
+    this.animT=rr(0,10); this.blink=rr(1,5); this.earTwitch=rr(2,7);
+    this.dist=0; this.wheelRuns=0; this.foodEaten=0; this.waterDrunk=0; this.socialCount=0;
+    this.slot=null; this.navTarget=null; this.path=[]; this.pathIdx=0; this.pathAge=0;
+    this.goalMark={x:1e9,z:1e9}; this.arrived=false; this.seekPrio=-1; this.trans=null;
+    this.wheelTime=0; this.wheelPlan=0; this.failCd=0; this.stuckCount=0;
+    this.sleepFxCd=0; this.drinkFxCd=0; this.eatFxCd=0; this.wheelFxCd=0;
+    this.enteredVia=opts.enteredVia||null;
+    this.followed=false;
+
+    const m=buildModel(this.t,0);
+    this.root=m.root; this.model=m;
+    this.root.position.copy(this.pos);
+    this.root.rotation.y=this.heading;
+    this.model.bodyMesh.userData.agent=this;
+    scene.add(this.root);
+    this.applyScale();
+  }
+
+  get stage(){ return this.age<CFG.STAGE_PUP?'pup':(this.age<CFG.STAGE_JUV?'juvenile':(this.age>this.lifespan*0.72?'senior':'adult')); }
+  get stageScale(){
+    if(this.age<CFG.STAGE_PUP) return 0.40+0.55*(this.age/CFG.STAGE_PUP);
+    if(this.age<CFG.STAGE_JUV) return 0.95+0.12*((this.age-CFG.STAGE_PUP)/(CFG.STAGE_JUV-CFG.STAGE_PUP));
+    return 1.07;
+  }
+  applyScale(){ const s=this.stageScale; this.root.scale.setScalar(s); this.radius=CFG.MOVE.radius*s*this.t.girth; }
+  get isAdult(){ return this.age>=CFG.STAGE_JUV; }
+  get onWheel(){ return HAB.wheel.occupant===this; }
+  get speedBase(){
+    let sp=CFG.SPEED.wander*this.t.speed;
+    if(this.stage==='pup')sp*=CFG.SPEED.pup;
+    else if(this.stage==='juvenile')sp*=CFG.SPEED.juv;
+    else if(this.stage==='senior')sp*=CFG.SPEED.senior;
+    return sp;
+  }
+  get stageName(){ return this.stage; }
+
+  /* ---- state switching ---- */
+  setState(s){
+    if(this.state===s)return;
+    this.state=s; this.stateTime=0; this.path.length=0; this.pathAge=99;
+    this.arrived=false; this.seekPrio=-1;
+  }
+  goto(x,z,s,prio,requireInside){
+    this.navTarget={x,z}; this.navInside=requireInside!==false;
+    this.setState(s); this.seekPrio=prio;
+    this.goalMark.x=1e9; this.goalMark.z=1e9; this.pathAge=99;
+    this.doRepath();
+  }
+  arriveTo(s){ this.navTarget=null; this.setState(s); }
+  doRepath(){
+    if(!this.navTarget)return;
+    this.pathAge=0; this.goalMark.x=this.navTarget.x; this.goalMark.z=this.navTarget.z;
+    this.path=findPath(this.pos.x,this.pos.z,this.navTarget.x,this.navTarget.z,this.pos.y,this.navInside);
+    for(const v of this.path) v.y=heightAt(v.x,v.z);
+    this.pathIdx=0;
+  }
+
+  /* ---- needs ---- */
+  updateNeeds(dt){
+    const n=CFG.NEED;
+    const hs=this.stage==='pup'?n.hunger.pup:(this.stage==='juvenile'?n.hunger.juv:n.hunger.adult);
+    const ts=this.stage==='pup'?n.thirst.pup:(this.stage==='juvenile'?n.thirst.juv:n.thirst.adult);
+    const nursing=this.state===ST.NURSE;
+    this.hunger=clamp(this.hunger+hs*dt*(nursing?0.35:1)*(this.pregnant?1.25:1),0,1.2);
+    this.thirst=clamp(this.thirst+ts*dt*(nursing?0.5:1)*(this.pregnant?1.3:1),0,1.2);
+    /* energy: 1 = rested, 0 = exhausted. Awake drains, sleep restores. */
+    const running=this.state===ST.RUN_WHEEL;
+    let ed;
+    if(this.state===ST.SLEEP) ed=n.energySleep*(world.night?1.25:1);          // restore
+    else{
+      ed=-(n.energyAwake+(running?n.energyRun:0));                            // drain
+      if(world.night)ed*=1.35;                                                // nights are tiring
+    }
+    this.energy=clamp(this.energy+ed*dt*(this.pregnant?1.2:1),0,1.05);
+    this.social=clamp(this.social+n.social*dt,0,1);
+    this.curious=clamp(this.curious+(this.state===ST.IDLE?n.curiousUp:-n.curiousDown)*dt,0,1);
+    this.age+=dt;
+    /* health: slow erosion under prolonged critical need, recovery when fed */
+    let dmg=0;
+    if(this.hunger>CFG.HEALTH.critHunger)dmg+=CFG.HEALTH.drain;
+    if(this.thirst>CFG.HEALTH.critThirst)dmg+=CFG.HEALTH.drain;
+    if(this.hunger<=0.45&&this.thirst<=0.45)this.health=clamp(this.health+CFG.HEALTH.regen*dt*(this.isAdult?1:1.4),0,1);
+    else if(dmg>0)this.health=clamp(this.health-dmg*dt,0,1);
+    if(this.stage==='senior')this.health=clamp(this.health-0.0022*dt,0,1);
+    if(this.pregnant){
+      this.gestation-=dt;
+      if(this.gestation<=0){ giveBirth(this); }
+    }
+    if(this.femaleCd>0)this.femaleCd-=dt;
+    if(this.maleCd>0)this.maleCd-=dt;
+    if(this.recovery>0)this.recovery-=dt;
+    if(this.failCd>0)this.failCd-=dt;
+    if(this.health<=CFG.HEALTH.min) this.kill(this.thirst>=this.hunger?'dehydration':'starvation');
+    else if(this.age>=this.lifespan) this.kill('old age');
+  }
+
+  /* ---- main per-step update ---- */
+  update(dt){
+    if(!this.alive){ this.deathUpdate(dt); return; }
+    this.stateTime+=dt; this.animT+=dt;
+    this.updateNeeds(dt);
+    if(!this.alive)return;
+    if(this.state===ST.DEAD)return;
+    if(this.trans) this.updateTransition(dt);
+    else if(!this.onWheel) this.movement(dt);   // on the wheel the rotor drives position
+    this.animate(dt);
+    this.thinkTimer-=dt;
+    if(this.thinkTimer<=0) this.think();
+  }
+
+  /* ---- locomotion: steering + A* following + separation + step validity ---- */
+  movement(dt){
+    let seekX=0,seekZ=0,moving=false;
+    if(this.navTarget){
+      this.pathAge+=dt;
+      const gm=Math.hypot(this.navTarget.x-this.goalMark.x,this.navTarget.z-this.goalMark.z);
+      if(!this.path.length||(gm>0.55&&this.pathAge>0.42)||this.pathAge>1.7) this.doRepath();
+      let wp=null,wpD=1e9;
+      while(this.pathIdx<this.path.length){
+        const p=this.path[this.pathIdx];
+        const d=Math.hypot(p.x-this.pos.x,p.z-this.pos.z);
+        if(d<0.30&&this.pathIdx<this.path.length-1){this.pathIdx++;continue;}
+        wp=p;wpD=d;break;
+      }
+      if(wp){
+        let ang=Math.atan2(wp.x-this.pos.x,wp.z-this.pos.z);
+        ang=this.avoidAngle(ang);
+        const near=clamp(wpD/0.85,0,1);
+        let sp=this.speedBase*(this.navTarget.urgent?1.45:1.0);
+        if(!this.navTarget.urgent)sp=lerp(sp,sp*0.34,near*CFG.MOVE.arrive);
+        seekX=Math.sin(ang)*sp; seekZ=Math.cos(ang)*sp; moving=true;
+        if(wpD<0.24&&this.pathIdx>=this.path.length-1){
+          const fx=wp.x-this.pos.x, fz=wp.z-this.pos.z;
+          if(Math.hypot(fx,fz)<(this.navTarget.tol||0.32)){ this.arrived=true; this.navTarget=null; this.path.length=0; }
+        }
+      }else if(!this.path.length){
+        // nothing reachable: try a single-step direct line before giving up
+        const ang=Math.atan2(this.navTarget.x-this.pos.x,this.navTarget.z-this.pos.z);
+        if(lineClear(this.pos.x,this.pos.z,this.pos.y,this.navTarget.x,this.navTarget.z,heightAt(this.navTarget.x,this.navTarget.z))){
+          const sp=this.speedBase;
+          seekX=Math.sin(ang)*sp; seekZ=Math.cos(ang)*sp;moving=true;
+          if(Math.hypot(this.navTarget.x-this.pos.x,this.navTarget.z-this.pos.z)<0.30){this.arrived=true;this.navTarget=null;}
+        }else{ this.stuckCount++; }
+      }
+    }
+    /* separation from other hamsters. It is a gentle steering nudge only: it is capped
+       relative to the seek velocity so a crowd can never hold an agent away from the
+       bowl, the bottle or the wheel (which would starve the whole habitat). */
+    const soft=['wandering','exploring','seeking a mate','socialising','seeking food','seeking water','approaching wheel','seeking a bed','following mother'];
+    if(soft.indexOf(this.state)>=0){
+      let sx=0,sz=0;
+      for(const o of agents){
+        if(o===this||!o.alive||o.dead)continue;
+        const dx=this.pos.x-o.pos.x,dz=this.pos.z-o.pos.z;
+        const rad=(this.radius+o.radius)*CFG.MOVE.sep*1.7;
+        const d2=dx*dx+dz*dz;
+        if(d2>rad*rad||d2<1e-7)continue;
+        const d=Math.sqrt(d2),w=(1-d/rad)*1.1;
+        sx+=dx/d*w; sz+=dz/d*w;
+      }
+      const seekLen=Math.hypot(seekX,seekZ);
+      if((sx||sz)&&seekLen>1e-4){
+        const raw=Math.hypot(sx,sz)*this.speedBase*1.1;
+        const cap=seekLen*0.55;
+        const k=raw>0?Math.min(1,cap/raw):0;
+        seekX+=sx*this.speedBase*1.1*k; seekZ+=sz*this.speedBase*1.1*k;
+      }
+    }
+    let desX=seekX,desZ=seekZ;
+    if(!moving&&Math.abs(desX)+Math.abs(desZ)<1e-4){ desX=this.vel.x; desZ=this.vel.z; }
+    /* smooth acceleration / braking */
+    const k=Math.min(1,CFG.MOVE.accel*dt);
+    this.vel.x+=(desX-this.vel.x)*k;
+    this.vel.z+=(desZ-this.vel.z)*k;
+    let spd=Math.hypot(this.vel.x,this.vel.z);
+    const maxSp=this.speedBase*1.55;
+    if(spd>maxSp){this.vel.x*=maxSp/spd;this.vel.z*=maxSp/spd;spd=maxSp;}
+    if(spd<0.02){this.vel.x=0;this.vel.z=0;spd=0;}
+    /* integrate, sliding along walls when a diagonal step is blocked */
+    const nx=this.pos.x+this.vel.x*dt, nz=this.pos.z+this.vel.z*dt;
+    if(walkableAt(nx,nz,this.pos.y)){
+      this.pos.x=nx; this.pos.z=nz;
+    }else{
+      const ax=this.pos.x+this.vel.x*dt, azn=this.pos.z+this.vel.z*dt;
+      if(walkableAt(ax,this.pos.z,this.pos.y)) this.pos.x=ax;
+      else if(walkableAt(this.pos.x,azn,this.pos.y)) this.pos.z=azn;
+      else{ this.vel.multiplyScalar(-0.2); this.stuckCount++; }
+    }
+    const moved=Math.hypot(this.pos.x-nx,this.pos.z-nz);
+    const realMove=Math.hypot(this.vel.x,this.vel.z)*dt;
+    this.dist+=realMove;
+    this.pos.y=heightAt(this.pos.x,this.pos.z);
+    /* heading follows motion smoothly */
+    if(spd>0.06){
+      const tgt=Math.atan2(this.vel.x,this.vel.z);
+      this.heading=angLerp(this.heading,tgt,Math.min(1,CFG.MOVE.turn*dt));
+    }
+    if(this.stuckCount>28){ this.stuckCount=0; const p=randomFloorPoint(); this.goto(p.x,p.z,ST.EXPLORE,25); }
+    this.root.position.copy(this.pos);
+    this.root.rotation.y=this.heading;
+  }
+
+  /* pick the best nearby direction that does not run into furniture */
+  avoidAngle(des){
+    if(lineClear(this.pos.x,this.pos.z,this.pos.y,this.pos.x+Math.sin(des)*0.5,this.pos.z+Math.cos(des)*0.5,this.pos.y)) return des;
+    const cands=[0.5,-0.5,1.0,-1.0,1.6,-1.6,2.2,-2.2,2.8,-2.8];
+    let best=des,bs=-1e9;
+    for(const off of cands){
+      const a=des+off;
+      const ok=walkableAt(this.pos.x+Math.sin(a)*0.5,this.pos.z+Math.cos(a)*0.5,this.pos.y);
+      const s=(ok?2:0)+Math.cos(off);
+      if(s>bs){bs=s;best=a;}
+    }
+    return best;
+  }
+
+  /* ---- wheel mount / bed entry transitions (physical, never teleport) ---- */
+  startTransition(dur,to,mount){
+    this.trans={t:0,dur,fx:this.pos.x,fy:this.pos.y,fz:this.pos.z,tx:to.x,ty:to.y,tz:to.z,mount:mount||null};
+    this.navTarget=null; this.path.length=0;
+  }
+  updateTransition(dt){
+    const tr=this.trans; tr.t+=dt;
+    const t=clamp(tr.t/tr.dur,0,1), e=smoothstep(t);
+    this.pos.x=lerp(tr.fx,tr.tx,e); this.pos.y=lerp(tr.fy,tr.ty,e); this.pos.z=lerp(tr.fz,tr.tz,e);
+    const dx=tr.tx-tr.fx, dz=tr.tz-tr.fz;
+    if(Math.abs(dx)+Math.abs(dz)>0.001){
+      this.heading=angLerp(this.heading,Math.atan2(dx,dz),Math.min(1,6*dt));
+    }
+    this.root.position.copy(this.pos);
+    if(t>=1){
+      const m=tr.mount; this.trans=null;
+      if(m==='wheel'){ mountGroup.add(this.root); this.root.position.set(0,0,0); this.root.rotation.set(0,0,0); HAB.wheel.occupant=this; }
+    }
+  }
+
+  /* ---- animation driven purely by state + speed ---- */
+  animate(dt){
+    const m=this.model;
+    const spd=Math.hypot(this.vel.x,this.vel.z);
+    const moving=(spd>0.09&&!this.trans&&!this.onWheel&&this.state!==ST.SLEEP);
+    this.gaitTarget=moving?clamp(spd/(CFG.SPEED.run*0.75),0.28,1.25):0;
+    this.gaitMix=lerp(this.gaitMix,this.gaitTarget,Math.min(1,dt*8));
+    this.gaitPhase+=dt*(7+16*this.gaitMix);
+    const g=this.gaitMix;
+    const S=this.state;
+
+    // legs: diagonal pairs
+    if(this.onWheel){
+      const wp=this.wheelSpeed||0;
+      this.gaitPhase+=dt*(6+46*clamp(wp/CFG.WHEEL.maxOmega,0,1));
+      for(let i=0;i<4;i++){
+        const off=(i===0||i===3)?0:Math.PI;
+        m.legs[i].rotation.x=Math.sin(this.gaitPhase+off)*0.85;
+        m.legs[i].position.y=0.072+Math.max(0,Math.sin(this.gaitPhase+off))*0.03;
+      }
+      m.bob.position.y=Math.sin(this.gaitPhase*2)*0.014;
+      m.bob.rotation.x=-0.16;
+      m.headG.rotation.x=0.12;
+      return;
+    }
+    m.bob.rotation.x=0;
+    for(let i=0;i<4;i++){
+      const off=(i===0||i===3)?0:Math.PI;
+      m.legs[i].rotation.x=Math.sin(this.gaitPhase+off)*0.72*g;
+      m.legs[i].position.y=0.072+Math.max(0,Math.sin(this.gaitPhase+off))*0.035*g;
+    }
+    m.bob.position.y=Math.sin(this.gaitPhase*2)*0.016*g+Math.sin(this.animT*1.1)*0.004;
+    m.bob.rotation.z=Math.sin(this.gaitPhase)*0.05*g;
+    // head
+    let hx=0,hy=0,hz=0;
+    if(moving){
+      hx=0.06+Math.sin(this.gaitPhase*1.0+1)*0.05*g;
+      hy=Math.sin(this.animT*0.9)*0.05*(0.3+g);
+      hz=Math.sin(this.gaitPhase*0.5)*0.07*g;
+    }
+    if(S===ST.EAT){
+      const d=Math.max(0,Math.sin(this.animT*7.5));
+      hx=0.85+d*0.45; hy=Math.sin(this.animT*3.7)*0.08;
+    }else if(S===ST.DRINK){
+      hx=-0.85+Math.sin(this.animT*11)*0.07; hy=Math.sin(this.animT*2.4)*0.05;
+    }else if(S===ST.SLEEP){
+      hx=0.5; hy=0.15+Math.sin(this.animT*0.7)*0.12; hz=0.2;
+      m.bob.scale.y=0.86+Math.sin(this.animT*1.5)*0.05;
+      m.bob.rotation.z=0.0;
+    }else if(S===ST.COURT||S===ST.GREET){
+      hx=0.16+Math.sin(this.animT*3.4)*0.13; hz=Math.sin(this.animT*2.1)*0.14;
+    }else if(S===ST.NURSE){
+      hx=0.35+Math.sin(this.animT*3)*0.12;
+    }else if(S===ST.IDLE){
+      hx=Math.sin(this.animT*0.8)*0.09; hy=Math.sin(this.animT*1.3)*0.16;
+    }else if(this.trans&&this.trans.mount==='wheel'){
+      hx=0.5;
+    }
+    m.headG.rotation.x=lerp(m.headG.rotation.x,hx,Math.min(1,dt*10));
+    m.headG.rotation.y=lerp(m.headG.rotation.y,hy,Math.min(1,dt*8));
+    m.headG.rotation.z=lerp(m.headG.rotation.z,hz,Math.min(1,dt*8));
+    if(S!==ST.SLEEP)m.bob.scale.y=lerp(m.bob.scale.y,1,Math.min(1,dt*8));
+    // ear twitch
+    this.earTwitch-=dt;
+    if(this.earTwitch<0){this.earTwitch=rr(3,9);m.ears.forEach(e=>e.rotation.z=(e.userData.rz??(e.userData.rz=e.rotation.z))*-1);}
+    // tail
+    m.tail.rotation.x=Math.sin(this.animT*(3+g*8))*(0.2+0.35*g);
+    // seniors hunch
+    if(this.stage==='senior'){ m.bob.position.y-=0.012; m.headG.rotation.x+=0.1; }
+  }
+
+  /* ---- death ---- */
+  kill(cause){
+    if(!this.alive||this.dead)return;
+    this.dead=true;this.alive=false;this.cause=cause;this.deathTimer=0;
+    this.state=ST.DEAD;
+    releaseSlot(this);
+    if(this.onWheel){ leaveWheelImmediate(this); }
+    if(this.mate){ this.mate.partner=null; if(this.mate.state===ST.COURT)this.mate.setState(ST.WANDER); this.mate=null; }
+    if(this.partner){ const p=this.partner; p.partner=null; p.navTarget=null; p.setState(ST.WANDER); this.partner=null; }
+    if(this.pregnant){ cancelPregnancy(this,'mother died'); }
+    if(this.motherId){ const m=byId(this.motherId); if(m&&m.pups) m.pups=Math.max(0,m.pups-1); }
+    onAgentDeath(this,cause);
+  }
+  deathUpdate(dt){
+    this.deathTimer+=dt;
+    const t=this.deathTimer;
+    this.root.rotation.z=lerp(this.root.rotation.z,Math.PI/2,Math.min(1,dt*2.4));
+    this.model.bob.position.y=lerp(this.model.bob.position.y,0.02,Math.min(1,dt*3));
+    if(t>1.2&&t<1.35)fxDust(this.pos.x,this.pos.y+0.1,this.pos.z);
+    if(t>1.2){ const s=clamp(1-(t-1.2)/2.6,0,1);
+      this.root.scale.setScalar(Math.max(0.001,this.stageScale*s)); }
+    if(t>3.9) this.finished=true;
+  }
+  dispose(){
+    scene.remove(this.root); mountGroup.remove(this.root);
+    for(const k in this.model.mats) this.model.mats[k].dispose();
+    const i=pickables.indexOf(this.model.bodyMesh);
+    if(i>=0)pickables.splice(i,1);
+  }
+}
+function byId(id){for(const a of agents)if(a.id===id)return a;return null;}
+
+/* ---- decision making: one place, so priorities are auditable ---------------- */
+Hamster.prototype.think=function(){
+  const a=this;
+  this.thinkTimer=rr(0.28,0.62);
+  if(!a.alive||a.dead)return;
+  const S=a.state;
+
+  /* ---- 1. committed physical states: only survival interrupts ---- */
+  if(S===ST.RUN_WHEEL){
+    if(a.thirst>0.95||a.hunger>0.97||a.energy<0.11){leaveWheel(a,'needs');return;}
+    if(a.wheelTime>a.wheelPlan){leaveWheel(a,'done');return;}
+    if(a.wheelTime>3&&a.energy<0.32){leaveWheel(a,'tired');return;}
+    if(a.wheelTime>3)a.curious=clamp(a.curious-0.05,0,1);
+    return;
+  }
+  if(a.trans)return;
+  if(S===ST.ENTER_WHEEL){a.setState(ST.RUN_WHEEL);a.wheelTime=0;a.wheelSpeed=0;
+    a.wheelPlan=rr(CFG.WHEEL.minRun,CFG.WHEEL.maxRun);a.curious=clamp(a.curious-0.5,0,1);return;}
+  if(S===ST.EXIT_WHEEL){const d=a.afterAction;a.afterAction=null;a.setState(ST.IDLE);
+    if(d)a.goto(d.x,d.z,ST.WANDER,10);return;}
+  if(S===ST.ENTER_SLEEP){finishEnterSleep(a);return;}
+  if(S===ST.ENTERING)return;
+  if(S===ST.SLEEP){
+    a.sleepFxCd-=0.3;
+    if(a.sleepFxCd<=0){a.sleepFxCd=rr(0.9,1.8);fxSleep(a.pos.x,a.pos.y+0.4,a.pos.z);}
+    if(a.hunger>0.9||a.thirst>0.88){wakeUp(a,'woke hungry');return;}
+    if(a.energy>0.985&&a.stateTime>7){wakeUp(a,'well rested');return;}
+    return;
+  }
+  if(S===ST.EAT){
+    a.eatFxCd-=0.3;
+    if(a.eatFxCd<=0){a.eatFxCd=0.22;fxCrumbs(a.pos.x,a.pos.y+0.3,a.pos.z);}
+    if(res.food<=0){abandonSeek(a,'bowl is empty');return;}
+    if(a.hunger<=0.10){finishEating(a);return;}
+    if(a.stateTime>45){finishEating(a);return;}
+    return;
+  }
+  if(S===ST.DRINK){
+    a.drinkFxCd-=0.3;
+    if(a.drinkFxCd<=0){a.drinkFxCd=0.18;fxDrops(HAB.nozzleTip.x,HAB.nozzleTip.y,HAB.nozzleTip.z);}
+    if(res.water<=1){abandonSeek(a,'bottle is empty');return;}
+    if(a.thirst<=0.07){finishDrinking(a);return;}
+    if(a.stateTime>50){finishDrinking(a);return;}
+    return;
+  }
+  if(S===ST.COURT){
+    if(a.stateTime>a.courtDur)endCourt(a);
+    return;
+  }
+  if(S===ST.GREET){
+    if(a.stateTime>rr(2.4,3.6))endGreet(a);
+    return;
+  }
+  if(S===ST.NURSE){
+    if(a.mother){                                   // this agent is the pup
+      if(a.hunger<0.22||!a.mother.alive||a.mother.state!==ST.NURSE||Math.hypot(a.pos.x-a.mother.pos.x,a.pos.z-a.mother.pos.z)>1.6)
+        a.setState(ST.WANDER);
+      return;
+    }
+    let nursing=false;                              // this agent is the mother
+    for(const p of agents)if(p.alive&&p.motherId===a.id&&p.state===ST.NURSE&&p.hunger>0.06)nursing=true;
+    if(!nursing||a.stateTime>9||a.hunger>0.82||a.thirst>0.86){
+      releaseSlot(a);a.setState(ST.WANDER);
+      const p=randomFloorPoint();a.goto(p.x,p.z,ST.WANDER,10);
+    }
+    return;
+  }
+
+  /* ---- 2. a seek that has run too long is abandoned (anti-deadlock) ---- */
+  if(S===ST.SEEK_FOOD||S===ST.SEEK_WATER||S===ST.SEEK_WHEEL||S===ST.SEEK_SLEEP||S===ST.SEEK_MATE||S===ST.FOLLOW_MUM||S===ST.EXPLORE){
+    const giveUp=(S===ST.SEEK_WHEEL?40:(S===ST.SEEK_SLEEP?48:26));
+    if(a.stateTime>giveUp){abandonSeek(a,'could not reach target');return;}
+    if(a.stuckCount>6&&a.stateTime>3){abandonSeek(a,'path blocked');return;}
+  }
+
+  /* ---- 3. live targets: refresh the goal and react to proximity ---- */
+  if((S===ST.SEEK_MATE||S===ST.FOLLOW_MUM)&&a.navTarget){
+    const tgt=(S===ST.FOLLOW_MUM)?a.mother:a.mateTarget;
+    if(!tgt||!tgt.alive||tgt.dead){abandonSeek(a,'partner gone');return;}
+    const d=Math.hypot(tgt.pos.x-a.pos.x,tgt.pos.z-a.pos.z);
+    if(d<(S===ST.FOLLOW_MUM?0.62:0.85)){a.arrived=true;}
+    else{
+      const moved=Math.hypot(tgt.pos.x-a.navTarget.x,tgt.pos.z-a.navTarget.z);
+      if(moved>0.25){a.navTarget.x=tgt.pos.x;a.navTarget.z=tgt.pos.z;}
+    }
+  }
+
+  /* ---- 4. arrivals ---- */
+  if(a.arrived){
+    a.arrived=false;
+    if(S===ST.SEEK_FOOD){beginEating(a);return;}
+    if(S===ST.SEEK_WATER){beginDrinking(a);return;}
+    if(S===ST.SEEK_WHEEL){beginWheelEntry(a);return;}
+    if(S===ST.SEEK_SLEEP){beginSleepEntry(a);return;}
+    if(S===ST.SEEK_MATE){beginGreet(a);return;}
+    if(S===ST.FOLLOW_MUM){beginNurse(a);return;}
+    a.setState(ST.IDLE);
+    return;
+  }
+
+  /* ---- 5. free agents: pick the most urgent need, survival first ---- */
+  const plan=choosePlan(a);
+  const sameTarget=(S===ST.SEEK_MATE&&plan.partner===a.mateTarget);
+  if((plan.state!==S||plan.force)&&!sameTarget){
+    if(S.indexOf('seeking')===0||S===ST.EXPLORE||S===ST.WANDER||S===ST.IDLE||S===ST.SEEK_MATE||plan.prio>a.seekPrio||plan.force){
+      executePlan(a,plan);
+    }
+  }
+};
+
+function choosePlan(a){
+  const night=world.night;
+  const stage=a.stage;
+  /* PUP: stay near the mother / nest, nurse when hungry, sleep when tired */
+  if(stage==='pup'){
+    if(a.hunger>0.55){
+      const mum=a.mother&&a.mother.alive?a.mother:null;
+      if(mum&&Math.hypot(a.pos.x-mum.pos.x,a.pos.z-mum.pos.z)<1.5&&mum.state!==ST.SLEEP) return {state:ST.NURSE,prio:90,force:true};
+      if(res.food>0) return {state:ST.SEEK_FOOD,prio:80,x:bowlApproach(a).x,z:bowlApproach(a).z};
+    }
+    if(a.thirst>0.62&&res.water>3){const d=drinkSpotFor(a);return {state:ST.SEEK_WATER,prio:82,x:d.x,z:d.z};}
+    if(a.energy<0.22) return {state:ST.SEEK_SLEEP,prio:70,slot:pickSleepSlot(a)};
+    if(a.mother&&a.mother.alive&&Math.hypot(a.pos.x-a.mother.pos.x,a.pos.z-a.mother.pos.z)>1.2)
+      return {state:ST.FOLLOW_MUM,prio:20,x:a.mother.pos.x,z:a.mother.pos.z,follow:true};
+    return wanderPlan(a,10);
+  }
+  /* survival: thirst -> hunger -> sleep */
+  if(a.thirst>0.78){const d=drinkSpotFor(a);return res.water>1.5?{state:ST.SEEK_WATER,prio:100,x:d.x,z:d.z,urgent:a.thirst>0.92}
+      :wanderPlan(a,10);}
+  if(a.hunger>0.70) return res.food>0?{state:ST.SEEK_FOOD,prio:95,x:bowlApproach(a).x,z:bowlApproach(a).z,urgent:a.hunger>0.9}
+      :wanderPlan(a,10);
+  if(a.energy<0.20||(night&&a.energy<0.5)) return {state:ST.SEEK_SLEEP,prio:88,slot:pickSleepSlot(a)};
+  /* optional: maternity */
+  if(a.pregnant&&a.energy<0.55) return {state:ST.SEEK_SLEEP,prio:88,slot:pickSleepSlot(a)};
+  /* mating, only for healthy eligible adults with room in the cage and a real urge */
+  if(a.isAdult&&!a.pregnant&&a.femaleCd<=0&&a.recovery<=0&&a.health>0.6&&a.energy>0.4&&a.social>0.30){
+    const partner=findMateFor(a);
+    if(partner&&fertility()>0&&aliveCount()+reserved+2<=CFG.CAP)
+      return {state:ST.SEEK_MATE,prio:60,x:partner.pos.x,z:partner.pos.z,follow:true,partner};
+  }
+  /* enrichment */
+  if(a.energy>0.26&&a.curious>0.35&&HAB.wheel.occupant===null&&chance(a.t.bold*0.85))
+    return {state:ST.SEEK_WHEEL,prio:45,x:HAB.wheelApproach.x+rr(-0.12,0.12),z:HAB.wheelApproach.z+rr(-0.1,0.1)};
+  if(a.social>0.55){
+    const other=nearestOther(a,2.6);
+    if(other&&other.isAdult&&!other.partner&&!other.mate)
+      return {state:ST.SEEK_MATE,prio:38,x:other.pos.x,z:other.pos.z,follow:true,socialTarget:other};
+  }
+  if(a.curious>0.55&&a.energy>0.3) return wanderPlan(a,25);
+  return wanderPlan(a,10);
+}
+function wanderPlan(a,prio){
+  if(a.curious>0.5&&chance(0.55)){
+    const spot=pickInterestingSpot(a);
+    if(spot) return {state:ST.EXPLORE,prio,x:spot.x,z:spot.z};
+  }
+  const p=randomFloorPoint();
+  return {state:ST.WANDER,prio,x:p.x,z:p.z};
+}
+function pickInterestingSpot(a){
+  const spots=[{x:HAB.chew.x+0.7,z:HAB.chew.z+0.2},{x:HAB.tunnel.x0-0.5,z:HAB.tunnel.z},
+    {x:HAB.nest.x,z:HAB.nest.z},{x:-7,z:2.5},{x:7.6,z:3.6},{x:-0.5,z:4.2},{x:1.6,z:-2.2},{x:HAB.chew.x-0.6,z:HAB.chew.z+0.6}];
+  for(let t=0;t<5;t++){
+    const s=pick(spots);
+    if(Math.hypot(s.x-a.pos.x,s.z-a.pos.z)<1.4)continue;
+    if(!walkableAt(s.x,s.z,heightAt(s.x,s.z)))continue;
+    if(NAV.blocked[cellIndex(...worldToCell(s.x,s.z))])continue;
+    return s;
+  }
+  return null;
+}
+function executePlan(a,p){
+  switch(p.state){
+    case ST.SEEK_FOOD:a.goto(p.x,p.z,ST.SEEK_FOOD,p.prio);if(p.urgent)a.navTarget.urgent=true;break;
+    case ST.SEEK_WATER:a.goto(p.x,p.z,ST.SEEK_WATER,p.prio);if(p.urgent)a.navTarget.urgent=true;break;
+    case ST.SEEK_WHEEL:a.goto(p.x,p.z,ST.SEEK_WHEEL,p.prio);break;
+    case ST.SEEK_SLEEP:{
+      const slot=p.slot;
+      if(!slot){a.setState(ST.SICK);break;}
+      if(!slotFree(slot)){a.setState(ST.SICK);break;}
+      const tx=slot.door?slot.door.x:slot.x, tz=slot.door?slot.door.z:slot.z;
+      a.goto(tx,tz,ST.SEEK_SLEEP,p.prio);a.pendingSlot=slot;break;}
+    case ST.NURSE:beginNurse(a);break;
+    case ST.SEEK_MATE:{
+      const tgt=p.partner||p.socialTarget;
+      if(!tgt||!tgt.alive||tgt.dead){a.setState(ST.WANDER);break;}
+      a.goto(tgt.pos.x,tgt.pos.z,ST.SEEK_MATE,p.prio);
+      a.navTarget.follow=true;a.navTarget.urgent=true;a.mateTarget=tgt;break;}
+    case ST.FOLLOW_MUM:{
+      const m=a.mother;
+      if(!m||!m.alive){a.setState(ST.WANDER);break;}
+      a.goto(m.pos.x,m.pos.z,ST.FOLLOW_MUM,p.prio);
+      a.navTarget.follow=true;a.navTarget.tol=0.55;break;}
+    case ST.EXPLORE:a.goto(p.x,p.z,ST.EXPLORE,p.prio);break;
+    default:a.goto(p.x,p.z,ST.WANDER,p.prio);break;
+  }
+}
+function abandonSeek(a,why){
+  if(a.failCd<=0){
+    a.failCd=14; log(why.indexOf('empty')>=0?'w':'a',a.name+' gave up ('+why+')');
+  }
+  a.navTarget=null;a.path.length=0;a.mateTarget=null;
+  const p=randomFloorPoint();
+  a.goto(p.x,p.z,ST.WANDER,10);
+}
+/* a pup that reaches its hungry mother: both settle and feed */
+function beginNurse(a){
+  const m=a.mother;
+  a.navTarget=null;
+  if(!m||!m.alive||m.dead){a.setState(ST.WANDER);return;}
+  if(Math.hypot(a.pos.x-m.pos.x,a.pos.z-m.pos.z)>1.5){
+    a.goto(m.pos.x,m.pos.z,ST.FOLLOW_MUM,20);return;
+  }
+  a.heading=angLerp(a.heading,Math.atan2(m.pos.x-a.pos.x,m.pos.z-a.pos.z),0.4);
+  a.setState(ST.NURSE);
+  if(m.state!==ST.NURSE&&m.alive)m.setState(ST.NURSE);
+}
+function nearestOther(a,maxD){
+  let best=null,bd=maxD*maxD;
+  for(const o of agents){
+    if(o===a||!o.alive||o.dead)continue;
+    if(o.state===ST.RUN_WHEEL)continue;
+    const d=(a.pos.x-o.pos.x)**2+(a.pos.z-o.pos.z)**2;
+    if(d<bd){bd=d;best=o;}
+  }
+  return best;
+}
+
+/* ---- resources -------------------------------------------------------------- */
+const res={food:0,water:0};
+function refreshResources(){
+  const n=CFG.FOOD.max;
+  for(let i=0;i<n;i++){
+    if(i<res.food){
+      const s=HAB.pelletSlots[i];
+      _e1.set(rnd()*TAU,rnd()*TAU,rnd()*TAU);_q1.setFromEuler(_e1);
+      _m1.compose(_v1.set(s.x,s.y,s.z),_q1,_v2.set(s.s,s.s*0.7,s.s*1.2));
+      HAB.pellets.setMatrixAt(i,_m1);
+    }else{ _m1.makeTranslation(0,-20,0); HAB.pellets.setMatrixAt(i,_m1); }
+  }
+  HAB.pellets.count=n; HAB.pellets.instanceMatrix.needsUpdate=true;
+  const lvl=res.water/CFG.WATER.max;
+  const h=Math.max(0.001,(HAB.bottle.top-HAB.bottle.bottom)*lvl);
+  HAB.bottle.waterMesh.scale.set(0.19,h,0.19);
+  HAB.bottle.waterMesh.position.set(HAB.bottle.x,HAB.bottle.bottom+h/2,HAB.bottle.z);
+}
+
+/* ---- eating / drinking / wheel / sleep state handlers ------------------------ */
+/* Standing spots are keyed off the agent id so several hamsters can use the bowl or
+   the bottle simultaneously instead of fighting over a single point. */
+function bowlApproach(a){
+  const u=(a.id%5)/5*TAU+0.6;
+  const r=HAB.bowl.r+0.40;
+  return {x:HAB.bowl.x+Math.sin(u)*r,z:HAB.bowl.z+Math.cos(u)*r};
+}
+function drinkSpotFor(a){
+  const s=HAB.drinkSpots[a.id%HAB.drinkSpots.length];
+  return walkableAt(s.x,s.z,heightAt(s.x,s.z))?s:HAB.drinkSpots[0];
+}
+function beginEating(a){
+  a.navTarget=null;
+  if(res.food<=0){abandonSeek(a,'bowl is empty');return;}
+  a.setState(ST.EAT);
+  a.heading=angLerp(a.heading,Math.atan2(HAB.bowl.x-a.pos.x,HAB.bowl.z-a.pos.z),0.4);
+}
+function finishEating(a){
+  a.setState(ST.WANDER);
+  const p=randomFloorPoint();a.goto(p.x,p.z,ST.WANDER,10);
+}
+function beginDrinking(a){
+  a.navTarget=null;
+  if(res.water<=1){abandonSeek(a,'bottle is empty');return;}
+  a.setState(ST.DRINK);
+  a.heading=angLerp(a.heading,Math.atan2(HAB.nozzleTip.x-a.pos.x,HAB.nozzleTip.z-a.pos.z),0.5);
+}
+function finishDrinking(a){
+  a.setState(ST.WANDER);
+  const p=randomFloorPoint();a.goto(p.x,p.z,ST.WANDER,10);
+}
+function beginWheelEntry(a){
+  if(HAB.wheel.occupant&&HAB.wheel.occupant!==a){abandonSeek(a,'wheel taken');return;}
+  a.navTarget=null;
+  a.setState(ST.ENTER_WHEEL);
+  a.startTransition(0.85,{x:WHEEL.x,y:WHEEL.y-WHEEL.r,z:WHEEL.z},'wheel');
+  a.heading=Math.atan2(WHEEL.x-a.pos.x,WHEEL.z-a.pos.z);
+  a.wheelRuns++;HAB.wheel.runs++;
+  stats.wheelRuns++;
+  log('a',a.name+' started a wheel run ('+a.wheelRuns+')');
+}
+function leaveWheel(a,why){
+  if(!a.onWheel)return;
+  a.setState(ST.EXIT_WHEEL);
+  mountGroup.remove(a.root);scene.add(a.root);
+  HAB.wheel.occupant=null;
+  a.startTransition(0.8,{x:HAB.wheelApproach.x,z:HAB.wheelApproach.z,y:0},null);
+  a.root.rotation.set(0,a.heading,0);
+  a.wheelTime=0;
+  a.curious=clamp(a.curious-0.35,0,1);
+  const p=randomFloorPoint();a.afterAction={x:p.x,z:p.z};
+  if(why==='needs')a.energy-=0.0;
+}
+function leaveWheelImmediate(a){
+  mountGroup.remove(a.root);scene.remove(a.root);
+  HAB.wheel.occupant=null;
+}
+function updateWheel(dt){
+  const occ=HAB.wheel.occupant;
+  if(!occ)return;
+  if(!occ.alive||occ.state!==ST.RUN_WHEEL){occ.wheelSpeed=0;return;}
+  const want=clamp(occ.energy*1.1,0.25,1);
+  occ.wheelSpeed=lerp(occ.wheelSpeed||0,CFG.WHEEL.maxOmega*want,Math.min(1,dt*1.5));
+  occ.wheelTime+=dt;
+  HAB.wheel.rotor.rotation.z-=occ.wheelSpeed*dt;
+  /* keep the logical position in step with the rotating mount so that selection,
+     the follow camera and separation all stay correct while running */
+  const th=HAB.wheel.rotor.rotation.z, c=Math.cos(th), s=Math.sin(th);
+  occ.pos.set(WHEEL.x+WHEEL.r*s, WHEEL.y-WHEEL.r*c, WHEEL.z);
+  occ.heading=-Math.PI/2;
+  occ.wheelFxCd-=dt;
+  if(occ.wheelFxCd<=0){occ.wheelFxCd=0.12;fxDust(HAB.wheelApproach.x+rr(-.3,.3),0.15,HAB.wheelApproach.z+rr(-.2,.3));}
+}
+/* Prefer the right kind of bed, but weight distance heavily: a hamster should sleep in
+   the nearest sensible place rather than trudge across the habitat to reach a "better"
+   bed, which is what made sleep unreachable (and energy always empty) before. */
+const SLOT_PREF={
+  adult:    {house:1.00,nest:0.80,rest:0.78,tunnel:0.50},
+  senior:   {house:1.00,tunnel:0.85,nest:0.80,rest:0.72},
+  juvenile: {nest:1.00,rest:0.85,tunnel:0.70,house:0.45},
+  pup:      {nest:1.00,rest:0.85,tunnel:0.70,house:0.40},
+};
+function pickSleepSlot(a){
+  const pref=SLOT_PREF[a.stage]||SLOT_PREF.adult;
+  let best=null,bs=-1e9;
+  for(const s of SLOTS){
+    if(!slotFree(s))continue;
+    const d=Math.hypot(s.x-a.pos.x,s.z-a.pos.z)+Math.abs(s.y-a.pos.y)*0.5;
+    const sc=(pref[s.kind]||0.5)*2.4-d*0.42;
+    if(sc>bs){bs=sc;best=s;}
+  }
+  return best;
+}
+function beginSleepEntry(a){
+  const slot=a.pendingSlot;
+  if(!slot||!slotFree(slot)){abandonSeek(a,'no bed free');return;}
+  if(slot.door){
+    a.navTarget=null;a.setState(ST.ENTER_SLEEP);
+    a.startTransition(1.0,{x:slot.x,y:slot.y,z:slot.z},null);
+  }else{
+    claimSlot(a,slot);a.navTarget=null;a.setState(ST.SLEEP);
+  }
+  a.heading=angLerp(a.heading,Math.atan2(slot.x-a.pos.x,slot.z-a.pos.z),0.4);
+}
+function finishEnterSleep(a){
+  const slot=a.pendingSlot;
+  if(slot&&slotFree(slot))claimSlot(a,slot);
+  a.pendingSlot=null;
+  a.navTarget=null;a.setState(ST.SLEEP);
+  if(a.pregnant)log('b',a.name+' is expecting ('+Math.ceil(a.gestation)+'s)');
+}
+function wakeUp(a,why){
+  releaseSlot(a);
+  a.navTarget=null;a.setState(ST.WANDER);
+  const p=randomFloorPoint();a.goto(p.x,p.z,ST.WANDER,10);
+  if(why==='woke hungry')a.curious=clamp(a.curious+0.2,0,1);
+}
+
+/* ---- socialising, courtship and reproduction --------------------------------- */
+function canMate(a){
+  if(!a.alive||a.dead)return false;
+  if(!a.isAdult)return false;
+  if(a.pregnant||a.mate||a.partner)return false;
+  if(a.health<0.55||a.energy<0.32)return false;
+  if(a.state===ST.SLEEP||a.state===ST.RUN_WHEEL||a.state===ST.NURSE)return false;
+  if(a.countsAsLiving===false)return false;
+  return a.sex==='f' ? (a.femaleCd<=0&&a.recovery<=0) : (a.maleCd<=0);
+}
+function findMateFor(a){
+  let best=null,bd=1e9;
+  for(const o of agents){
+    if(o===a||!o.alive||o.dead)continue;
+    if(o.sex===a.sex)continue;
+    if(!canMate(o))continue;
+    if(a.sex==='f'&&o.energy<0.4)continue;
+    const d=(a.pos.x-o.pos.x)**2+(a.pos.z-o.pos.z)**2;
+    if(d<bd){bd=d;best=o;}
+  }
+  return best;
+}
+function aliveCount(){let n=0;for(const a of agents)if(a.alive&&a.countsAsLiving!==false)n++;return n;}
+function fertility(){
+  const n=aliveCount()+reserved;
+  let m;
+  if(n<4)      m=3.00;
+  else if(n<6) m=2.40;
+  else if(n<9)  m=1.15;
+  else if(n<11) m=0.80;
+  else if(n<13) m=0.38;
+  else if(n<15) m=0.18;
+  else if(n<17) m=0.05;
+  else         m=0;
+  const plenty=(res.food/CFG.FOOD.max>0.16&&res.water/CFG.WATER.max>0.18)?1:0.15;
+  return m*plenty;
+}
+function beginGreet(a){
+  const t=a.mateTarget||a.socialTarget;
+  a.navTarget=null;
+  if(!t||!t.alive||t.dead){a.setState(ST.WANDER);return;}
+  const d=Math.hypot(a.pos.x-t.pos.x,a.pos.z-t.pos.z);
+  if(d>1.45){
+    a.goto(t.pos.x,t.pos.z,ST.SEEK_MATE,38);a.navTarget.urgent=true;return;
+  }
+  a.heading=Math.atan2(t.pos.x-a.pos.x,t.pos.z-a.pos.z);
+  t.heading=Math.atan2(a.pos.x-t.pos.x,a.pos.z-t.pos.z);
+  DBG.greet++;
+  if(!a.partner&&!t.partner&&canMate(a)&&canMate(t)){
+    a.partner=t;t.partner=a;a.mate=t;t.mate=a;
+    a.setState(ST.COURT);t.setState(ST.COURT);
+    a.courtDur=t.courtDur=rr(CFG.COURT_TIME[0],CFG.COURT_TIME[1]);
+    a.courtAnim=0;t.courtAnim=0;
+    DBG.courts++;
+  }else{
+    if(a.partner||t.partner)DBG.why.busy=(DBG.why.busy||0)+1;
+    else DBG.why.unmateable=(DBG.why.unmateable||0)+1;
+    a.partner=t;t.partner=a;
+    a.setState(ST.GREET);t.setState(ST.GREET);
+  }
+}
+function endGreet(a){
+  const b=a.partner;
+  a.partner=null;
+  if(b&&b.alive&&!b.dead){
+    b.partner=null;b.setState(ST.WANDER);
+    const p=randomFloorPoint();b.goto(p.x,p.z,ST.WANDER,10);
+  }
+  a.social=0;a.socialCount++;
+  a.setState(ST.WANDER);
+  const q=randomFloorPoint();a.goto(q.x,q.z,ST.WANDER,10);
+}
+function endCourt(a){
+  const b=a.partner;
+  a.partner=null;a.mate=null;
+  if(b&&b.alive&&!b.dead){
+    b.partner=null;b.mate=null;b.setState(ST.WANDER);
+    const p=randomFloorPoint();b.goto(p.x,p.z,ST.WANDER,10);
+  }
+  a.setState(ST.WANDER);
+  const q=randomFloorPoint();a.goto(q.x,q.z,ST.WANDER,10);
+  a.social=0.10;if(b)b.social=0.10;         // courtship satisfies the urge either way
+  if(b&&b.alive&&!b.dead)tryConceive(a,b);
+}
+/* conception reserves the ENTIRE litter before the pregnancy starts, so that
+   simultaneous pregnancies can never take living+reserved over the hard cap */
+function tryConceive(x,y){
+  DBG.conceiveTry++;
+  let f=x.sex==='f'?x:y, m=x.sex==='f'?y:x;
+  if(!canMate(f)||!canMate(m)){DBG.why.ineligible=(DBG.why.ineligible||0)+1;return false;}
+  const n=aliveCount()+reserved;
+  let size=ri(CFG.LITTER[0],CFG.LITTER[1]);
+  if(n<CFG.TARGET_MIN) size=Math.min(5,size+1);   // bigger litters while under-populated
+  if(n+size>CFG.CAP){DBG.why.cap=(DBG.why.cap||0)+1;return false;}   // whole-litter reservation
+  const p=0.95*fertility()*(0.45+f.energy)*(0.45+m.energy);
+  if(p<=0){DBG.why.fert=(DBG.why.fert||0)+1;return false;}
+  if(!chance(p)){DBG.why.roll=(DBG.why.roll||0)+1;return false;}
+  DBG.conceiveOK++;
+  reserved+=size;
+  f.pregnant=true;f.plannedLitter=size;f.gestation=CFG.GESTATION;
+  f.femaleCd=CFG.FEMALE_CD;f.recovery=CFG.RECOVERY_CD;
+  m.maleCd=CFG.MALE_CD;
+  f.lastMateId=m.id;
+  log('b',f.name+' & '+m.name+' — litter of '+size+' expected');
+  return true;
+}
+function cancelPregnancy(f,why){
+  if(!f.pregnant)return;
+  reserved=Math.max(0,reserved-f.plannedLitter);
+  log('d',f.name+"'s litter of "+f.plannedLitter+' was lost ('+why+')');
+  f.plannedLitter=0;f.pregnant=false;f.gestation=0;
+}
+function giveBirth(f){
+  const n=f.plannedLitter;
+  reserved=Math.max(0,reserved-n);
+  f.pregnant=false;f.gestation=0;f.plannedLitter=0;
+  f.femaleCd=CFG.FEMALE_CD;f.recovery=CFG.RECOVERY_CD;
+  f.energy=clamp(f.energy-0.28,0,1);
+  f.energy=clamp(f.energy+0.15,0,1);
+  let born=0;
+  for(let i=0;i<n;i++){
+    const ang=(i/Math.max(1,n))*TAU+rr(0,1);
+    let x=f.pos.x+Math.cos(ang)*rr(0.12,0.36), z=f.pos.z+Math.sin(ang)*rr(0.12,0.36);
+    if(!walkableAt(x,z,heightAt(x,z))){x=f.pos.x;z=f.pos.z;}
+    if(spawnPup(f,x,z))born++;
+  }
+  stats.births+=born;sim.births+=born;
+  fxDust(f.pos.x,f.pos.y+0.15,f.pos.z);
+  log('b',f.name+' had '+born+' pup'+(born===1?'':'s')+' · gen '+(f.generation+1));
+}
+function spawnPup(m,x,z){
+  if(aliveCount()+reserved+1>CFG.CAP)return null;
+  const dad=m.lastMateId!=null?byId(m.lastMateId):null;
+  const traits=makeTraits(m,dad&&dad.alive?dad:null);
+  const pup=new Hamster({
+    name:makeName(),sex:chance(0.5)?'f':'m',age:0,
+    lifespan:rr(CFG.LIFESPAN[0],CFG.LIFESPAN[1]),
+    traits,x,z,motherId:m.id,mother:m,fatherId:dad?dad.id:null,generation:m.generation+1
+  });
+  agents.push(pup);pickables.push(pup.model.bodyMesh);
+  m.pups++;
+  return pup;
+}
+
+/* ---- population events ------------------------------------------------------- */
+function onAgentDeath(a,cause){
+  stats.deaths++;sim.deaths++;
+  if(selected===a)select(null);
+  if(followId===a.id)followId=null;
+  if(a.countsAsLiving===false)reserved=Math.max(0,reserved-1);
+  const idx=agents.indexOf(a);
+  if(idx>=0)agents.splice(idx,1);
+  corpses.push(a);
+  sim.peak=Math.max(sim.peak,aliveCount()+reserved);
+  log('d',a.name+' died of '+cause+' · age '+Math.floor(a.age)+'s, '+a.wheelRuns+' wheel runs');
+}
+function pruneCorpses(){
+  for(let i=corpses.length-1;i>=0;i--){
+    const c=corpses[i];
+    c.deathUpdate(0.0001);
+    if(c.finished){c.dispose();corpses.splice(i,1);}
+  }
+}
+
+/* --------------------------------------------------- 8. SIMULATION MANAGER ------*/
+let reserved=0;                       // whole unborn litters + incoming rescues
+let simTime=0;
+let selected=null, followId=null;
+const pickables=[];
+const world={t:0,phase:0,night:false,dayF:1,el:0};
+
+const sim={
+  running:true, speed:1,
+  births:0,deaths:0,rescues:0,peak:0,
+  autoCare:true, careTimer:0,
+  emptyTimer:0, lowTimer:0, pairTimer:0, rescueCd:0,
+  resDirty:true, wheelOmega:0,
+};
+/* lightweight diagnostic counters (exposed on window.__habitat for automated checks) */
+const DBG={courts:0,greet:0,conceiveTry:0,conceiveOK:0,why:{}};
+
+const stats={wheelRuns:0,food:0,simTime:0,births:0,deaths:0,rescues:0,peak:0};
+function loadStats(){try{const s=JSON.parse(localStorage.getItem(CFG.STORE_KEY));if(s)for(const k in stats)if(typeof s[k]==='number')stats[k]=s[k];}catch(e){}}
+function saveStats(){try{localStorage.setItem(CFG.STORE_KEY,JSON.stringify(stats));}catch(e){}}
+loadStats();
+
+/* ---- event feed (bounded, built from real activity) -------------------------- */
+const EV_MAX=38, events=[];
+function log(cls,text){
+  events.push({t:simTime,cls,text});
+  if(events.length>EV_MAX)events.splice(0,events.length-EV_MAX);
+  feedDirty=true;
+}
+let feedDirty=true;
+
+/* ---- day / night ------------------------------------------------------------- */
+const SKY={
+  nightTop:new THREE.Color('#0b1030'), nightBot:new THREE.Color('#1c2340'),
+  duskTop:new THREE.Color('#5f7fb8'),  duskBot:new THREE.Color('#e69a63'),
+  dayTop:new THREE.Color('#7fb6ea'),   dayBot:new THREE.Color('#dbeaf5'),
+  nightSun:new THREE.Color('#8fa8e8'), daySun:new THREE.Color('#fff2dc'),
+  hemiDay:new THREE.Color('#cfe4ff'), hemiNight:new THREE.Color('#0b1030'),
+  gndDay:new THREE.Color('#6b5a44'),   gndNight:new THREE.Color('#3b3228'),
+};
+function updateWorld(dt){
+  world.t+=dt;simTime+=dt;stats.simTime+=dt;
+  world.phase=(world.t%CFG.DAY)/CFG.DAY;
+  const el=Math.sin(world.phase*TAU);
+  world.el=el;
+  world.dayF=smoothstep(clamp((el+0.10)/0.34,0,1));
+  world.night=world.dayF<0.45;
+  /* sun */
+  const ang=world.phase*TAU;
+  sun.position.set(Math.cos(ang)*13,Math.max(-6,el*15),5);
+  sun.target.position.set(0,0,0);
+  sun.intensity=0.12+2.35*world.dayF;
+  sun.color.copy(SKY.nightSun).lerp(SKY.daySun,world.dayF);
+  hemi.intensity=0.24+0.68*world.dayF;
+  hemi.color.copy(SKY.hemiNight).lerp(SKY.hemiDay,world.dayF);
+  hemi.groundColor.copy(SKY.gndNight).lerp(SKY.gndDay,world.dayF);
+  fill.intensity=0.16+0.24*world.dayF;
+  /* sky */
+  const t=world.dayF;
+  if(t<0.5) skyU.top.value.copy(SKY.nightTop).lerp(SKY.duskTop,t*2);
+  else skyU.top.value.copy(SKY.duskTop).lerp(SKY.dayTop,(t-0.5)*2);
+  if(t<0.5) skyU.bot.value.copy(SKY.nightBot).lerp(SKY.duskBot,t*2);
+  else skyU.bot.value.copy(SKY.duskBot).lerp(SKY.dayBot,(t-0.5)*2);
+  stars.material.opacity=clamp(1-world.dayF*1.7,0,1);
+  stars.rotation.y=world.phase*0.4;
+  moon.visible=world.dayF<0.5;
+  if(moon.visible){const ma=world.phase*TAU+Math.PI;moon.position.set(Math.cos(ma)*40,Math.max(2,Math.sin(ma)*40*0.8+8),-38);}
+  renderer.toneMappingExposure=0.95+0.2*world.dayF;
+}
+
+/* ---- automatic care ---------------------------------------------------------- */
+function updateCare(dt){
+  sim.careNudge=0;
+  if(!sim.autoCare)return;
+  sim.careTimer-=dt;
+  if(sim.careTimer>0)return;
+  const didF=res.food<CFG.FOOD.careBelow;
+  const didW=res.water<CFG.WATER.careBelow;
+  if(didF){const add=Math.min(CFG.FOOD.careAdd,CFG.FOOD.max-res.food);res.food+=add;sim.resDirty=true;
+    log('c','auto care: +'+Math.round(add)+' food pellets');}
+  if(didW){const add=Math.min(CFG.WATER.careAdd,CFG.WATER.max-res.water);res.water+=add;sim.resDirty=true;
+    log('c','auto care: +'+Math.round(add)+' water');}
+  sim.careTimer=didW?CFG.WATER.careCd:CFG.FOOD.careCd;
+}
+
+/* ---- rescue / adoption (last resort, capacity + cooldown limited) ------------ */
+function updateRescue(dt){
+  sim.rescueCd-=dt;
+  const live=aliveCount();
+  const committed=live+reserved;
+  if(committed===0)sim.emptyTimer+=dt;else sim.emptyTimer=0;
+  if(committed<CFG.RESCUE.minPop)sim.lowTimer+=dt;else sim.lowTimer=0;
+  /* a habitat with survivors but no compatible, cooldown-free pair can never renew
+     itself no matter how long you wait - that is the other case worth rescuing */
+  const viable=committed===0?false:
+    (agents.some(a=>a.alive&&a.sex==='f'&&canMate(a))&&agents.some(a=>a.alive&&a.sex==='m'&&canMate(a)));
+  if(!viable)sim.pairTimer=(sim.pairTimer||0)+dt;else sim.pairTimer=0;
+  if(sim.rescues>=CFG.RESCUE.maxPerRun)return;
+  if(sim.rescueCd>0)return;
+  const empty=sim.emptyTimer>CFG.RESCUE.emptyGrace;
+  const low=sim.lowTimer>CFG.RESCUE.lowGrace;
+  const pairless=sim.pairTimer>CFG.RESCUE.pairGrace;
+  if(!empty&&!low&&!pairless)return;
+  const n=CFG.RESCUE.count;
+  if(committed+n>CFG.CAP)return;
+  reserved+=n;
+  sim.rescues++;stats.rescues++;
+  sim.rescueCd=CFG.RESCUE.cooldown;
+  sim.emptyTimer=0;sim.lowTimer=0;sim.pairTimer=0;
+  const names=[];
+  for(let i=0;i<n;i++){
+    const sex=i===0?'f':'m';
+    const traits=makeTraits(null,null);
+    const a=new Hamster({
+      name:makeName(),sex,age:rr(26,40),lifespan:rr(CFG.LIFESPAN[0],CFG.LIFESPAN[1]),
+      traits,x:HAB.carrierOut.x+rr(-0.2,0.2),z:HAB.carrierOut.z+rr(-0.12,0.12),
+      arrivedVia:'rescue',generation:0
+    });
+    a.countsAsLiving=false;
+    a.goto(HAB.entrance.x+rr(-0.3,0.3),C.z0+1.0,ST.ENTERING,200,false);
+    a.navTarget.urgent=true;a.navTarget.tol=0.45;
+    agents.push(a);pickables.push(a.model.bodyMesh);
+    names.push(a.name);
+  }
+  log('r','rescue arrival: '+names.join(' & ')+' delivered through the entrance');
+}
+
+/* ---- the single simulation step ---------------------------------------------- */
+function simStep(dt){
+  updateWorld(dt);
+  updateCare(dt);
+  /* consumption */
+  let foodChanged=false;
+  for(const a of agents){
+    if(!a.alive)continue;
+    if(a.state===ST.EAT&&res.food>0){
+      const got=Math.min(res.food,CFG.FOOD.eatRate*dt);
+      res.food-=got;a.foodEaten+=got;stats.food+=got;foodChanged=true;
+      a.hunger=clamp(a.hunger-CFG.FOOD.satiate*dt,0,1.2);
+    }
+    if(a.state===ST.DRINK&&res.water>0){
+      const got=Math.min(res.water,CFG.WATER.drinkRate*dt);
+      res.water-=got;a.waterDrunk+=got;
+      a.thirst=clamp(a.thirst-CFG.WATER.satiate*dt,0,1.2);
+    }
+    if(a.state===ST.NURSE&&a.mother&&a.mother.alive&&a.mother.state===ST.NURSE){
+      a.hunger=clamp(a.hunger-0.28*dt,0,1.2);
+      a.mother.energy=clamp(a.mother.energy-0.02*dt,0,1);
+    }
+    if(a.state===ST.COURT){
+      a.courtAnim=(a.courtAnim||0)+dt;
+      const bob=Math.sin(a.courtAnim*9);
+      if(a.partner&&a.partner.alive)a.heading=angLerp(a.heading,Math.atan2(a.partner.pos.x-a.pos.x,a.partner.pos.z-a.pos.z),Math.min(1,4*dt));
+    }
+  }
+  if(foodChanged)sim.resDirty=true;
+  /* agents */
+  for(let i=agents.length-1;i>=0;i--){
+    const a=agents[i];
+    if(!a.alive&&a.state===ST.DEAD){onAgentDeath(a,a.cause);continue;}
+    if(a.alive){
+      a.update(dt);
+      if(a.alive&&a.state===ST.ENTERING&&a.countsAsLiving===false&&a.pos.z>C.z0+0.3){
+        a.countsAsLiving=true;reserved=Math.max(0,reserved-1);
+        a.setState(ST.WANDER);
+        const p=randomFloorPoint();a.goto(p.x,p.z,ST.WANDER,10);
+        log('r',a.name+' walked into the habitat');
+      }
+    }
+  }
+  updateWheel(dt);
+  updateRescue(dt);
+  for(let i=corpses.length-1;i>=0;i--){const c=corpses[i];c.deathUpdate(dt);if(c.finished){c.dispose();corpses.splice(i,1);}}
+  sim.peak=Math.max(sim.peak,aliveCount()+reserved);
+  stats.peak=Math.max(stats.peak,sim.peak);
+  if(sim.resDirty){refreshResources();sim.resDirty=false;}
+}
+
+/* ---- spawning / reset -------------------------------------------------------- */
+function spawnStarter(){
+  /* Five founders with deliberately varied ages and a viable mix of breeding adults.
+     Lifespans are chosen from the intended remaining time so the life stages are
+     guaranteed to differ: one senior, one juvenile, three adults, both sexes. */
+  const specs=[
+    {sex:'f',age:96,remain:32},   // senior, close to the end of her life
+    {sex:'m',age:112,remain:90},  // adult male
+    {sex:'f',age:48,remain:125},  // young adult female
+    {sex:'m',age:30,remain:120},  // juvenile
+    {sex:'f',age:62,remain:155},  // adult female
+  ];
+  const spots=[{x:-2.6,z:1.6},{x:2.2,z:-2.4},{x:-5.2,z:2.6},{x:0.4,z:3.6},{x:4.4,z:-3.0}];
+  for(let i=0;i<specs.length;i++){
+    const s=specs[i];
+    let x=spots[i].x,z=spots[i].z;
+    if(!walkableAt(x,z,heightAt(x,z))){const p=randomFloorPoint();x=p.x;z=p.z;}
+    const a=new Hamster({name:makeName(),sex:s.sex,age:s.age,lifespan:s.age+s.remain,
+      traits:makeTraits(null,null),x,z});
+    agents.push(a);pickables.push(a.model.bodyMesh);
+  }
+}
+function resetSim(newSeed){
+  for(const a of agents){a.dispose();}
+  for(const c of corpses){c.dispose();}
+  agents.length=0;corpses.length=0;pickables.length=0;
+  usedNames.clear();
+  RNG=mulberry32(newSeed!==undefined?newSeed:(seedVal+7919));
+  seedVal=newSeed!==undefined?newSeed:seedVal;
+  $('sSeed').textContent=String(seedVal);
+  reserved=0;simTime=0;world.t=0;world.phase=0;
+  sim.births=0;sim.deaths=0;sim.rescues=0;sim.peak=0;
+  sim.emptyTimer=0;sim.lowTimer=0;sim.pairTimer=0;sim.rescueCd=0;sim.careTimer=0;sim.autoCare=$('chkCare').checked;
+  events.length=0;feedDirty=true;
+  PAR.n=0;PAR.mesh.count=0;
+  for(const s of SLOTS)s.occ=null;
+  HAB.wheel.occupant=null;HAB.wheel.rotor.rotation.z=0;HAB.wheel.runs=0;
+  selected=null;followId=null;selRing.visible=false;$('selBody').style.display='none';$('selEmpty').style.display='';
+  res.food=Math.round(CFG.FOOD.max*0.62);
+  res.water=Math.round(CFG.WATER.max*0.66);
+  sim.resDirty=true;refreshResources();sim.resDirty=false;
+  spawnStarter();
+  sim.peak=aliveCount();
+  log('a','simulation reset · seed '+seedVal+' · '+CFG.START_POP+' hamsters released');
+  saveStats();
+}
+let seedVal=CFG.START_SEED;
+(function(){
+  const m=/[?&]seed=(-?\d+)/.exec(location.search);
+  if(m)seedVal=parseInt(m[1],10)||CFG.START_SEED;
+})();
+
+/* ------------------------------------------------- 9. SELECTION / CAMERA -------*/
+const raycaster=new THREE.Raycaster();
+const ndc=new THREE.Vector2();
+const CAM_HOME={pos:new THREE.Vector3(-9.5,9.2,13.5),tgt:new THREE.Vector3(0,0.6,0)};
+let camTween=0;
+function resetCamera(){
+  camTween=1;
+}
+function updateCamera(dt){
+  if(camTween>0){
+    const k=Math.min(1,dt*4.2);
+    camera.position.lerp(CAM_HOME.pos,k);
+    controls.target.lerp(CAM_HOME.tgt,k);
+    if(camera.position.distanceTo(CAM_HOME.pos)<0.03)camTween=0;
+  }
+  if(followId!=null){
+    const a=byId(followId);
+    if(!a||!a.alive){followId=null;setFollowUI(false);}
+    else{
+      _v1.set(a.pos.x,a.pos.y+0.42,a.pos.z);
+      _v2.copy(_v1).sub(controls.target);
+      const lim=dt*7;
+      if(_v2.length()>lim*1.6)_v2.setLength(lim*1.6);
+      controls.target.add(_v2);camera.position.add(_v2);
+    }
+  }
+  controls.update();
+}
+function select(a){
+  selected=a;
+  selRing.visible=!!a;
+  $('selBody').style.display=a?'':'none';
+  $('selEmpty').style.display=a?'none':'';
+  if(a){
+    $('selName').querySelector('.sw').style.background='#'+PALETTES[a.t.pal].body.toString(16).padStart(6,'0');
+    $('selName').querySelector('.n').textContent=a.name;
+  }
+  uiDirty=true;
+}
+renderer.domElement.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  ndc.x=(e.clientX/innerWidth)*2-1;
+  ndc.y=-(e.clientY/innerHeight)*2+1;
+  raycaster.setFromCamera(ndc,camera);
+  const hits=raycaster.intersectObjects(pickables,false);
+  if(hits.length)select(hits[0].object.userData.agent);
+  else select(null);
+});
+
+/* ---------------------------------------------------------- 10. UI -------------*/
+let uiDirty=true, uiAccum=0, fpsSmooth=60, frames=0, fpsT=0;
+function setFollowUI(on){
+  $('btnFollow').classList.toggle('on',on);
+  $('btnFollow2').classList.toggle('on',on);
+}
+$('btnPause').addEventListener('click',()=>{
+  sim.running=!sim.running;
+  $('btnPause').textContent=sim.running?'⏸ Pause':'▶ Resume';
+  $('btnPause').classList.toggle('on',!sim.running);
+});
+$('speedGrp').addEventListener('click',e=>{
+  const b=e.target.closest('[data-sp]');if(!b)return;
+  sim.speed=parseFloat(b.dataset.sp);
+  for(const x of $('speedGrp').children)x.classList.toggle('on',x===b);
+  $('sSpeed').textContent=sim.speed+'x';
+});
+$('btnFood').addEventListener('click',()=>{
+  const add=Math.min(CFG.FOOD.refill,CFG.FOOD.max-res.food);res.food+=add;sim.resDirty=true;
+  log('c','manual refill: +'+Math.round(add)+' food pellets');uiDirty=true;
+});
+$('btnWater').addEventListener('click',()=>{
+  const add=Math.min(CFG.WATER.refill,CFG.WATER.max-res.water);res.water+=add;sim.resDirty=true;
+  log('c','manual refill: +'+Math.round(add)+' water');uiDirty=true;
+});
+$('chkCare').addEventListener('change',()=>{
+  sim.autoCare=$('chkCare').checked;
+  log('c','automatic care '+(sim.autoCare?'enabled':'disabled'));uiDirty=true;
+});
+$('btnFollow2').addEventListener('click',()=>{
+  if(!selected){log('a','select a hamster first, then follow it');return;}
+  followId=selected.id;setFollowUI(true);
+});
+$('btnFollow').addEventListener('click',()=>{
+  if(!selected)return;
+  followId=selected.id;setFollowUI(true);
+});
+$('btnCam').addEventListener('click',()=>{followId=null;setFollowUI(false);resetCamera();});
+$('btnClear').addEventListener('click',()=>{
+  for(const k in stats)stats[k]=0;
+  saveStats();log('a','lifetime statistics cleared');uiDirty=true;
+});
+$('btnReset').addEventListener('click',()=>{
+  resetSim();select(null);setFollowUI(false);camTween=1;
+});
+window.addEventListener('beforeunload',saveStats);
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+});
+
+function breedingStatus(){
+  const live=aliveCount(),comm=live+reserved;
+  if(live===0)return['danger','population lost — rescue incoming'];
+  if(comm>=CFG.CAP)return['danger','at hard cap — breeding blocked'];
+  const fem=agents.some(a=>a.alive&&a.sex==='f'&&canMate(a));
+  const mal=agents.some(a=>a.alive&&a.sex==='m'&&canMate(a));
+  if(!agents.some(a=>a.alive&&a.sex==='f'))return['warn','no female — cannot breed'];
+  if(!fem)return['warn','females too young / on cooldown'];
+  if(!mal)return['warn','no eligible male'];
+  if(res.food<=0)return['warn','food bowl empty — breeding paused'];
+  if(res.water<=2)return['warn','water empty — breeding paused'];
+  if(comm<CFG.TARGET_MIN)return['good','below target — breeding encouraged'];
+  if(comm>CFG.TARGET_MAX)return['warn','above target — fertility reduced'];
+  if(fertility()>=1.2)return['info','within target — normal fertility'];
+  return['info','near target — mild throttle'];
+}
+function renderFeed(){
+  const ul=$('feedList');
+  ul.textContent='';
+  for(let i=events.length-1;i>=0;i--){
+    const e=events[i];
+    const li=document.createElement('li');li.className='ev-'+e.cls;
+    const t=document.createElement('span');t.className='t';t.textContent=fmtT(e.t);
+    const m=document.createElement('span');m.className='m';m.textContent=e.text;
+    li.appendChild(t);li.appendChild(m);ul.appendChild(li);
+  }
+  feedDirty=false;
+}
+function bar(id,v,color){const e=$(id);e.style.width=clamp(v,0,1)*100+'%';e.style.background=color;}
+function updateUI(){
+  const live=aliveCount(),comm=live+reserved;
+  $('sClock').textContent=fmtT(simTime);
+  $('sPhase').textContent=world.night?'🌙 night':'☀ day '+(world.dayF*100|0)+'%';
+  $('sSpeed').textContent=(sim.running?sim.speed+'x':'paused');
+  $('sFps').textContent=fpsSmooth.toFixed(0);
+  $('sSeed').textContent=String(seedVal);
+  $('sPop').textContent=live+' / '+CFG.TARGET_MIN+'–'+CFG.TARGET_MAX;
+  bar('sPopBar',comm/CFG.TARGET_MAX);
+  $('sCap').textContent=comm+' / '+CFG.CAP;
+  let pups=0,juvs=0,ad=0,sen=0;
+  for(const a of agents){if(!a.alive)continue;const s=a.stage;if(s==='pup')pups++;else if(s==='juvenile')juvs++;else if(s==='senior')sen++;else ad++;}
+  $('sAges').textContent=pups+'/'+juvs+'/'+ad+'/'+sen;
+  const preg=agents.filter(a=>a.alive&&a.pregnant).length;
+  $('sPreg').textContent=preg+(preg?' ('+agents.filter(a=>a.alive&&a.pregnant).map(a=>a.name).join(', ')+')':'');
+  $('sRes').textContent=String(reserved);
+  $('sVital').textContent=sim.births+' / '+sim.deaths+' / '+sim.rescues;
+  $('sPeak').textContent=String(sim.peak);
+  const bs=breedingStatus();
+  $('sBreed').innerHTML='<span class="tag t-'+bs[0]+'">'+bs[1]+'</span>';
+  $('sFood').textContent=Math.round(res.food)+' / '+CFG.FOOD.max;
+  bar('sFoodBar',res.food/CFG.FOOD.max);
+  $('sWater').textContent=Math.round(res.water)+'%';
+  bar('sWaterBar',res.water/CFG.WATER.max);
+  const occ=HAB.wheel.occupant;
+  $('sWheel').textContent=occ?occ.name+' running':'free';
+  let inHouse=0,sleeping=0;
+  for(const s of SLOTS)if(s.occ&&s.occ.alive&&s.kind==='house')inHouse++;
+  for(const a of agents)if(a.alive&&a.state===ST.SLEEP)sleeping++;
+  $('sHouse').textContent=inHouse+' / '+HOUSE_CAP;
+  $('sSleep').textContent=String(sleeping);
+  $('sCare').innerHTML='<span class="tag t-'+(sim.autoCare?'good':'mut')+'">'+(sim.autoCare?'on':'off')+'</span>';
+  $('lRuns').textContent=String(Math.round(stats.wheelRuns));
+  $('lFood').textContent=String(Math.round(stats.food));
+  $('lTime').textContent=Math.round(stats.simTime)+'s';
+  $('lVital').textContent=stats.births+' / '+stats.deaths;
+  $('lResc').textContent=String(stats.rescues);
+  $('lPeak').textContent=String(stats.peak);
+  if(feedDirty)renderFeed();
+  if(selected)renderSelected(selected);
+  uiDirty=false;
+}
+function pct(v){return Math.round(clamp(v,0,1)*100)+'%';}
+function renderSelected(a){
+  if(!a.alive||a.dead){select(null);return;}
+  $('qState').textContent=a.state;
+  $('qStage').textContent=a.stage;
+  $('qSex').textContent=a.sex==='f'?'♀ female':'♂ male';
+  $('qAge').textContent=Math.floor(a.age)+'s / '+Math.round(a.lifespan)+'s';
+  $('qGen').textContent='#'+a.generation+(a.arrivedVia?' (rescue)':'');
+  const mn=a.motherId?byId(a.motherId):null, fd=a.fatherId?byId(a.fatherId):null;
+  $('qPar').textContent=(mn?mn.name:'—')+' / '+(fd?fd.name:'—');
+  $('qHun').textContent=pct(a.hunger);bar('qHunBar',a.hunger,'#e8a34b');
+  $('qThi').textContent=pct(a.thirst);bar('qThiBar',a.thirst,'#59a5f5');
+  $('qEne').textContent=pct(a.energy);bar('qEneBar',a.energy,'#7ddc9a');
+  $('qHea').textContent=pct(a.health);bar('qHeaBar',a.health,a.health>0.5?'#7ddc9a':'#ff7a7a');
+  $('qSoc').textContent=pct(a.social)+' / '+pct(a.curious);
+  let bsTxt;
+  if(!a.isAdult)bsTxt='not mature ('+Math.max(0,Math.ceil(CFG.STAGE_JUV-a.age))+'s)';
+  else if(a.pregnant)bsTxt='pregnant · '+Math.ceil(a.gestation)+'s to go';
+  else if(a.sex==='f'&&a.recovery>0)bsTxt='recovery '+Math.ceil(a.recovery)+'s';
+  else if(a.femaleCd>0)bsTxt='cooldown '+Math.ceil(a.femaleCd)+'s';
+  else if(a.maleCd>0)bsTxt='cooldown '+Math.ceil(a.maleCd)+'s';
+  else if(a.health<0.55||a.energy<0.32)bsTxt='too weak';
+  else if(aliveCount()+reserved+2>CFG.CAP)bsTxt='no capacity';
+  else bsTxt='ready';
+  $('qBreed').textContent=bsTxt;
+  $('qDist').textContent=a.dist.toFixed(1)+' u';
+  $('qRuns').textContent=String(a.wheelRuns);
+  $('qAte').textContent=Math.round(a.foodEaten);
+  $('qDrank').textContent=Math.round(a.waterDrunk);
+}
+
+/* --------------------------------------------------------- 11. MAIN LOOP -------*/
+let last=performance.now(),acc=0,saveAcc=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const raw=Math.min(0.1,(now-last)/1000);
+  last=now;
+  frames++;fpsT+=raw;
+  if(fpsT>0.4){fpsSmooth=frames/fpsT;frames=0;fpsT=0;}
+  if(sim.running){
+    /* one clock drives behaviour, movement, animation, needs, lifecycle and care.
+       Fixed sub-steps keep physics stable at every speed multiplier. */
+    const STEP=1/50;
+    let budget=raw*sim.speed;
+    if(budget>0.4)budget=0.4;
+    acc+=budget;
+    let n=0;
+    while(acc>=STEP&&n<24){simStep(STEP);acc-=STEP;n++;}
+    if(n>=24)acc=0;
+  }
+  updateParticles(raw*(sim.running?sim.speed:1));
+  updateCamera(raw);
+  /* selection ring */
+  if(selected&&selected.alive){
+    selRing.position.set(selected.pos.x,selected.pos.y+0.03,selected.pos.z);
+    const s=selected.root.scale.x*0.5;
+    selRing.scale.set(s,s,1);
+    selRing.rotation.z+=raw*1.4;
+    selRing.material.opacity=0.55+0.35*Math.sin(now*0.005);
+  }
+  uiAccum+=raw;
+  if(uiDirty||uiAccum>0.2){uiAccum=0;updateUI();}
+  saveAcc+=raw;
+  if(saveAcc>5){saveAcc=0;saveStats();}
+  renderer.render(scene,camera);
+}
+
+/* debug / automation handle (also handy from the browser console) */
+window.__habitat={
+  get agents(){return agents;},get corpses(){return corpses;},
+  get reserved(){return reserved;},get selected(){return selected;},get followId(){return followId;},
+  sim,world,stats,CFG,res,HAB,NAV,SLOTS,
+  reserve:(n)=>{reserved+=n;},
+  aliveCount,step:(n)=>{for(let i=0;i<n;i++)simStep(1/50);},
+  Hamster,ST,findPath,heightAt,walkableAt,lineClear,bowlApproach,DBG,
+  select:(i)=>select(agents[i]||null),
+  setFollow:(id)=>{followId=id;setFollowUI(id!=null);},
+  reset:(s)=>resetSim(s),kill:(i,cause)=>agents[i].kill(cause||'test'),
+  rng:(lo,hi)=>rr(lo,hi),
+};
+
+/* ---- boot -------------------------------------------------------------------*/
+(function boot(){
+  $('sSpeed').textContent='1x';
+  resetSim(seedVal);
+  $('hud').style.display='none';
+  log('a','habitat ready — click a hamster to inspect it');
+  requestAnimationFrame(t=>{last=t;frame(t);});
+})();
+</script>
+</body>
+</html>

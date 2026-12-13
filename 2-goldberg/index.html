@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="ru" class="ru" data-title-ru="Будильник Голдберга · MiniMax M3.1 Flash (превью)" data-title-en="The Hamster Wake-Up Machine · MiniMax M3.1 Flash (preview)">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Будильник Голдберга · MiniMax M3.1 Flash (превью)</title>
+<meta name="description" content="Hamster Wake-Up Machine: мультяшная мастерская, 9 этапов на настоящей физике Matter.js, звук и камера за шариком. Колокол в конце должен разбудить хомяка.">
+<meta property="og:title" content="Будильник Голдберга · MiniMax M3.1 Flash (превью)">
+<meta property="og:description" content="Hamster Wake-Up Machine: мультяшная мастерская, 9 этапов на настоящей физике Matter.js, звук и камера за шариком. Колокол в конце должен разбудить хомяка.">
+<meta property="og:image" content="https://kostikoneuro.github.io/minimax-m3-1-flash-preview-solo/media/t2.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#F4EDE1">
+<link rel="icon" href="../media/icons/hamster.png">
+<script src="../assets/lang.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&family=Manrope:wght@500;700;800&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body><main>
+<header class="top">
+  <a class="brand" href="https://www.youtube.com/@kosti_neuro" target="_blank" rel="noopener">
+    <img src="../media/icons/hamster.png" alt="">
+    <span><b>Ботанутый Костя</b><small><span class="l-ru">тесты нейросетей · YouTube</span><span class="l-en">AI model tests · YouTube</span></small></span>
+  </a>
+  <nav class="chips">
+    <div class="lang" role="group" aria-label="Язык / Language"><button type="button" data-set-lang="ru" aria-pressed="true">RU</button><button type="button" data-set-lang="en" aria-pressed="false">EN</button></div>
+    <a class="chip" href="https://t.me/kostik_neuro" target="_blank" rel="noopener"><img src="../media/icons/plane.png" alt="">Telegram</a>
+    <a class="chip" href="https://github.com/KostiKoNeuro/minimax-m3-1-flash-preview-solo" target="_blank" rel="noopener"><img src="../media/icons/folder.png" alt="">GitHub</a>
+  </nav>
+</header>
+<a class="back" data-local href="../">← <span class="l-ru">Все пять тестов</span><span class="l-en">All five tests</span></a>
+<section class="sub-hero">
+  <div>
+    <div class="kicker"><span class="n">02</span><i></i><span class="l-ru">Тест</span><span class="l-en">Test</span> 02 / 05 · HTML · Matter.js</div>
+    <h1><span class="l-ru">Будильник Голдберга</span><span class="l-en">The Hamster Wake-Up Machine</span></h1>
+    <p class="lead"><span class="l-ru">Hamster Wake-Up Machine: мультяшная мастерская, 9 этапов на настоящей физике Matter.js, звук и камера за шариком. Колокол в конце должен разбудить хомяка.</span><span class="l-en">Hamster Wake-Up Machine: a cartoon workshop, 9 stages on real Matter.js physics, sound and a camera that follows the ball. The bell at the end should wake the hamster.</span></p>
+    <div class="cta"><a class="btn or" data-local href="game/"><span class="l-ru">Запустить машину</span><span class="l-en">Run the machine</span> ↗</a><a class="btn ghost" href="https://youtu.be/DrCsHhDu5fk" target="_blank" rel="noopener"><span class="l-ru">Ролик на YouTube</span><span class="l-en">Video (in Russian)</span> ↗</a></div>
+  </div>
+  <figure class="frame"><a data-local href="game/"><img src="../media/t2.jpg" alt=""></a></figure>
+</section>
+<section class="metricline">
+  <div><span class="l-ru">Время</span><span class="l-en">Time</span><b>47:03</b></div>
+  <div><span class="l-ru">По API, оценка</span><span class="l-en">API price, estimate</span><b><span class="l-ru">≈ $4,99</span><span class="l-en">≈ $4.99</span></b></div>
+  <div><span class="l-ru">Оценка Кости</span><span class="l-en">My score</span><b class="or">4/10</b></div>
+  <div><span class="l-ru">Токены</span><span class="l-en">Tokens</span><b><span class="l-ru">16,99 млн</span><span class="l-en">16.99M</span></b></div>
+</section>
+<p class="note" style="border-left:3px solid var(--orange);padding-left:12px;margin:22px 0 0;font-weight:700"><span class="l-ru">Колокол не звенит: домино заклинивают в наклоне, и дальше первых этапов цепочка не идёт. Модель застряла, тест остановлен на 47-й минуте.</span><span class="l-en">The bell never rings: the dominoes jam at an angle and the chain stops after the first stages. The model got stuck and the run was stopped at minute 47.</span></p>
+<details class="prompt"><summary><span class="l-ru">Промпт модели</span><span class="l-en">The prompt</span></summary>
+<p class="pnote l-ru">Оригинал на английском: модель получила промпт именно таким.</p>
+<pre class="ptext" lang="en"># Physics Test - The Hamster Wake-Up Machine
+
+Build a browser-based **Rube Goldberg machine** whose only purpose is to wake up a sleeping hamster in the most ridiculous way possible.
+
+A small hamster is sleeping in a tiny bed on one side of the screen. When the user presses **Start**, a ball is released on the other side and triggers a long chain reaction that travels across the whole scene. The final event of the chain must **ring a bell** next to the hamster. The bell rings with a sound, the hamster wakes up with a visible reaction, and the screen celebrates.
+
+Requirements:
+
+- The chain reaction must be driven by **real physics simulation** (gravity, collisions, momentum), not by scripted or keyframed animation that only pretends to be physics.
+- Include at least **8 clearly different stages**, for example: rolling balls, ramps, falling dominoes, a seesaw or lever, a pendulum, a pulley or counterweight, a spring or catapult, a conveyor, a funnel, a fan, a bouncing object. Choose and design them yourself.
+- The machine must work **reliably every time** Start is pressed, not only on a lucky run.
+- Provide **Start** and **Reset** controls. Reset returns everything to its exact initial position.
+- The camera or view should make it easy to follow the action as it moves across the scene.
+- Add satisfying feedback: sounds for impacts, small particles, a highlight on the stage that is currently active.
+- The hamster and the machine should have a cohesive, charming visual style, like a playful cartoon workshop, not grey debug shapes.
+- Deliver one `index.html` that runs from a simple local HTTP server. You may use a physics or rendering library from a public CDN.
+
+All design, stage choice, layout, visual style and technical decisions are yours.
+
+Do not ask questions. Build it, run it, and verify by triggering the machine **at least 5 times in a row** that the bell rings every time. Fix anything that fails before you finish.</pre></details>
+<p class="links"><a href="prompt.en.md" download><span class="l-ru">Скачать промпт (EN)</span><span class="l-en">Download the prompt (EN)</span></a> · <a href="https://github.com/KostiKoNeuro/minimax-m3-1-flash-preview-solo/tree/main/2-goldberg"><span class="l-ru">Файлы на GitHub</span><span class="l-en">Files on GitHub</span></a></p>
+
+<nav class="next"><a data-local href="../1-svg/">← 01 <span class="l-ru">Хомяк жмёт семечку</span><span class="l-en">A hamster bench-pressing a seed</span></a><a data-local href="../3-desktop-pet/">03 <span class="l-ru">Хомяк Byte на рабочем столе</span><span class="l-en">Byte, the desktop hamster</span> →</a></nav>
+<section class="tg"><img src="../media/icons/plane.png" alt="">
+<div><b>@kostik_neuro</b><p><span class="l-ru">Новые тесты нейросетей, ссылки на игры и опросы - в Telegram-канале.</span><span class="l-en">New AI model tests, game links and polls in my Telegram channel.</span></p></div>
+<a class="btn or" href="https://t.me/kostik_neuro" target="_blank" rel="noopener"><span class="l-ru">Подписаться</span><span class="l-en">Subscribe</span> ↗</a></section>
+<footer><span>© Ботанутый Костя · MiniMax M3.1 Flash (превью) · 07.10.2026</span><span><a href="https://www.youtube.com/@kosti_neuro">YouTube</a> · <a href="https://t.me/kostik_neuro">Telegram</a> · <a href="https://github.com/KostiKoNeuro/minimax-m3-1-flash-preview-solo">GitHub</a></span></footer>
+</main></body></html>
